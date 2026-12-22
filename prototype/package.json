@@ -1,0 +1,16 @@
+{
+  "name": "re-entry-globe-draft",
+  "private": true,
+  "description": "Throwaway clickable draft of the Re-entry Globe terminal. All live objects are sample data.",
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs"
+  },
+  "devDependencies": {
+    "@fontsource/overpass": "^5.3.1",
+    "esbuild": "^0.28.2",
+    "three": "^0.188.0",
+    "topojson-client": "^3.1.0",
+    "world-atlas": "^2.0.2"
+  }
+}

@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Re-entry Globe (draft)</title>
+<style>/*FONTS*/</style>
+<style>/*CSS*/</style>
+</head>
+<body data-state="loading">
+<canvas id="globe" aria-label="3D outline globe. Drag to turn it, scroll to zoom. Use the object list to select an object."></canvas>
+<div id="labels" aria-hidden="true"></div>
+
+<header id="top">
+  <h1>Re-entry Globe</h1>
+  <p id="clock"></p>
+  <p id="tag">Sample data</p>
+</header>
+
+<aside id="left" class="panel" aria-label="Objects and filters">
+  <h2>Falling soon</h2>
+  <div class="filters" role="group" aria-label="Filter objects">
+    <button data-filter="all" aria-pressed="true">All</button>
+    <button data-filter="stage" aria-pressed="false">Rockets</button>
+    <button data-filter="sat" aria-pressed="false">Satellites</button>
+  </div>
+  <ul id="list"></ul>
+  <button id="burn" aria-pressed="false">Show objects designed to burn up</button>
+  <button id="home">Whole Earth view</button>
+</aside>
+
+<aside id="right" class="panel" aria-label="Demo, tools and settings">
+  <div id="tools">
+    <button id="play" class="strong">Play Demo</button>
+    <p class="hint">Spain and France, November 2022. Would you have closed the sky?</p>
+
+    <section class="dialbox">
+      <h2>Time dial</h2>
+      <input id="dial" type="range" min="0" max="1000" value="0" aria-disabled="true" aria-label="Move through time">
+      <div class="scale" aria-hidden="true"></div>
+      <p id="dialhint" role="status"></p>
+      <output id="dialout">Select an object to move it through time.</output>
+    </section>
+
+    <section>
+      <h2>Is it near me?</h2>
+      <select id="city" aria-label="Choose a city"></select>
+      <div id="near" aria-live="polite"></div>
+    </section>
+
+    <section>
+      <h2>Settings</h2>
+      <div class="settings">
+        <button id="sound" aria-pressed="false">Sound: off</button>
+        <button id="motion" aria-pressed="false">Reduce motion: off</button>
+        <button id="oldbtn" aria-pressed="true">Old screen: on</button>
+      </div>
+    </section>
+    <button id="how">How it works</button>
+  </div>
+  <div id="detail" hidden></div>
+</aside>
+
+<article id="card" hidden aria-live="polite"></article>
+<svg id="leader" aria-hidden="true"><path></path><rect></rect></svg>
+
+<section id="demo" hidden aria-label="Demo"></section>
+
+<nav id="mobile" aria-label="Panels">
+  <button data-open="left">Objects</button>
+  <button data-open="right">Demo and tools</button>
+</nav>
+
+<div id="old" aria-hidden="true"><i class="grain"></i><i class="lines"></i></div>
+
+<div id="boot">
+  <div id="loader">
+    <p id="loadtext">Loading...</p>
+    <div id="bar" role="progressbar" aria-label="Loading" aria-valuemin="0" aria-valuemax="12" aria-valuenow="0"></div>
+  </div>
+  <div id="power" hidden>
+    <button id="on" class="strong">POWER ON</button>
+    <button id="quiet" class="plain">Enter without sound</button>
+  </div>
+</div>
+<noscript>This draft needs JavaScript to draw the globe.</noscript>
+<script>/*JS*/</script>
+</body>
+</html>
