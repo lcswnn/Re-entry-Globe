@@ -288,13 +288,13 @@ This section is **Proposed**, within the chosen stack.
 
 | Need | Source | Status |
 |---|---|---|
-| Current orbits | CelesTrak | Updates every 2 hours; download once per update, use CSV, stop on errors. Its usage page states no redistribution terms |
+| Current orbits | CelesTrak, including its list of expected decays | Updates every 2 hours; download once per update, use CSV, stop on errors. Its usage page states no redistribution terms |
 | Past orbits and decay dates | Space-Track | Free account needed. A machine-made summary of its documentation says orbit, catalogue and decay data may be redistributed with citation; confirm in the agreement |
 | Official predictions | Space-Track | Permission unclear; ask first |
 | Past predictions for ML | Aerospace Corporation | A download for older data is mentioned in search results. The site refused automated access, so fields and terms are unchecked |
 | Live planes | OpenSky | Research and non-commercial use; 4,000 credits a day documented for registered users |
 | Typical traffic | OpenSky-derived 2019 to 2022 dataset | A CC-BY version exists, but covers the pandemic and gives only first and last positions. Probably not enough alone |
-| Airspace boundaries | None chosen | Needs a source with clear reuse terms |
+| Airspace boundaries | Proposed: VAT-Spy Data Project | CC BY-SA 4.0, made by flight-simulation volunteers, not official. Needs the owner's approval |
 
 ## Launch steps
 
@@ -340,5 +340,6 @@ No question was deferred.
 ## Open threads
 
 - **Space-Track request:** the owner will look into asking whether predictions may be shown on a public site.
-- **Unchosen sources:** airspace boundaries and typical traffic.
+- **Unchosen sources:** typical traffic. A source for airspace boundaries is proposed.
+- **Few objects, wide margins:** a trial on 22 December 2026 found one named rocket body due within 14 days, with a 95% range about four days wide. The step 1 plan adds a "too early to say where" state for margins over ± 12 hours.
 - **Visual design:** the blue is `#1337a5`. The owner has approved the lettering and asked for a subtle old screen effect.
