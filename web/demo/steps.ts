@@ -1,6 +1,7 @@
 // The fall of the Long March 5B core stage, 4 November 2022, told from published sources.
 import { type Body, type Dot, dotted, follow } from "@/globe/body";
-import type { Mode, View } from "@/globe/Globe";
+import type { View } from "@/globe/camera";
+import type { Mode } from "@/globe/Globe";
 import type { Fall } from "@/lib/types";
 import { oneDecimalPct } from "@/lib/view";
 import hindcast from "./hindcast.json";

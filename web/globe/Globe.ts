@@ -5,6 +5,7 @@ import type { GeometryCollection, Topology } from "topojson-specification";
 import atlas from "world-atlas/countries-50m.json";
 import type { Airspaces } from "./airspaces";
 import { type Body, type Dot, type Glow, type Scene } from "./body";
+import { type HomeView, type View, dragHome, dragOrbit, sideOn } from "./camera";
 import { type LonLat, vec } from "./orbit";
 
 const world = atlas as unknown as Topology<{ countries: GeometryCollection }>;
@@ -22,8 +23,6 @@ const V = (lon: number, lat: number, r = 1) => new THREE.Vector3(...vec(lon, lat
 
 interface Parts { body: THREE.Group; dot: THREE.Points; drop: THREE.LineSegments }
 export interface Marker { body: Body; group: THREE.Group; parts: Parts; ms: number }
-export interface View { az?: number; el?: number; dist?: number }
-export interface HomeView { lon?: number; lat?: number; dist?: number }
 export type Mode = "home" | "object" | "ground";
 
 export class Globe {
@@ -264,10 +263,7 @@ export class Globe {
     const up = target.clone().normalize();
     const fwd = this.heading(f.body, ground && f.body.landsAt ? f.body.landsAt : f.ms);
     fwd.addScaledVector(up, -fwd.dot(up)).normalize();
-    const side = new THREE.Vector3().crossVectors(fwd, up).normalize();
-    const { az, el, dist } = this.orbit;
-    const flat = side.multiplyScalar(Math.cos(az)).addScaledVector(fwd, -Math.sin(az));
-    const pos = target.clone().addScaledVector(flat, dist * Math.cos(el)).addScaledVector(up, dist * Math.sin(el));
+    const pos = sideOn(target, fwd, this.orbit);
     if (pos.length() < 1.015) pos.setLength(1.015);
     return { pos, target, up };
   }
@@ -290,13 +286,8 @@ export class Globe {
       if (other) {
         const d = (p: PointerEvent) => Math.hypot(p.clientX - other.clientX, p.clientY - other.clientY);
         zoom(d(last) / Math.max(1, d(e)));
-      } else if (this.mode === "home") {
-        this.home.lon -= dx * 0.25;
-        this.home.lat = Math.min(80, Math.max(-80, this.home.lat + dy * 0.25));
-      } else {
-        this.orbit.az -= dx * 0.006;
-        this.orbit.el = Math.min(1.35, Math.max(0.12, this.orbit.el + dy * 0.005));
-      }
+      } else if (this.mode === "home") dragHome(this.home, dx, dy);
+      else dragOrbit(this.orbit, dx, dy);
       moved += Math.abs(dx) + Math.abs(dy);
       pts.set(e.pointerId, e);
     }, { signal });
