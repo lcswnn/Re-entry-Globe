@@ -279,7 +279,7 @@ export function Terminal() {
       if (s) el.style.transform = `translate(${Math.round(s.x + dx)}px, ${Math.round(s.y + dy)}px)`;
     };
     const loop = (t: number) => {
-      const dt = Math.min(0.05, (t - last) / 1000);
+      const dt = Math.min(0.25, (t - last) / 1000); // real time even at 4 frames a second, but no leap after a pause
       last = t;
       const wall = Date.now();
       if (inDemo) {
