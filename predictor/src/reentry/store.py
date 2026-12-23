@@ -13,7 +13,7 @@ from .airspace import Chance, Moment
 from .decay import Falls, PathPoint, TrackPoint
 from .sources import CatalogEntry, Orbit, SpaceWeather
 
-MODEL = "physics-2"
+MODEL = "physics-3"
 SUPABASE_CA = Path(__file__).parents[3] / "db" / "supabase-ca.crt"
 
 

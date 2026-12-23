@@ -14,14 +14,14 @@ for (const call of ["OPEN", "CLOSE"]) {
     const said = (label: string) => demo(page).locator(".verdicts > div", { hasText: label });
     await expect(said("You said").getByRole("img", { name: call })).toBeVisible();
     await expect(said("Spain and France").getByRole("img", { name: "CLOSE" })).toBeVisible();
-    await expect(said("The model").getByRole("img", { name: "1.5%" })).toBeVisible();
+    await expect(said("The model").getByRole("img", { name: "1.6%" })).toBeVisible();
     await expect(demo(page)).toContainText("Educational estimate. Not aviation advice.");
     await expect(demo(page).locator(".tele")).toContainText("10:01 UTC");
     await next(page);
-    await expect(demo(page).getByRole("heading", { name: "Why only 1.5%?" })).toBeVisible();
+    await expect(demo(page).getByRole("heading", { name: "Why only 1.6%?" })).toBeVisible();
     await expect(demo(page).locator(".tele")).toContainText("ABOUT TWO MINUTES");
     await expect(demo(page).locator(".tele")).toContainText("NOT BECAUSE A HIT WAS LIKELY");
-    await expect(demo(page)).toContainText("Spain 1.5%, France 0.3%. Its full OPEN or CLOSE call arrives when flight data is added.");
+    await expect(demo(page)).toContainText("Spain 1.6%, France 0.1%. Its full OPEN or CLOSE call arrives when flight data is added.");
     await expect(demo(page)).toContainText("Educational estimate. Not aviation advice.");
     const finish = demo(page).getByRole("button", { name: "Finish" });
     for (const height of [900, 680]) {

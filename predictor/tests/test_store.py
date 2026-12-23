@@ -26,7 +26,7 @@ def saved(store):
 def test_saved_prediction_reads_back_unchanged(store, rows, saved):
     run, prediction = saved
     [p] = rows("select * from predictions")
-    assert (p["id"], p["run_id"], p["norad"], p["model"], p["seed"]) == (prediction, run, 5118, "physics-2", 1)
+    assert (p["id"], p["run_id"], p["norad"], p["model"], p["seed"]) == (prediction, run, 5118, "physics-3", 1)
     assert p["orbit"] == {"epoch": "2026-12-22T13:54:36.208800+00:00", "meanMotion": 16.21888435, "ndot": 0.00905089,
                           "ecc": 0.0004253, "inc": 81.2161, "raan": 47.4369, "argp": 281.8362, "meanAnom": 78.2446}
     assert p["weather"] == {"f107": 82.1, "f107a": 104.6, "ap": 5}

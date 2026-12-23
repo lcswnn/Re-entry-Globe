@@ -31,7 +31,7 @@ SITE = "https://www.space-track.org"
 SECONDS_BETWEEN_REQUESTS = 13  # keeps under both 30 a minute and 300 an hour
 TOGETHER = 10  # objects per request for orbits
 PRECISE_MINUTES = 15  # a final fall time must be known at least this well
-LEAD_DAYS = (10, 3, 1, 0.25)  # when each fall is predicted, in days before it
+LEAD_DAYS = (10, 3, 1, 0.5, 0.25, 0.125)  # when each fall is predicted, in days before it
 OLDEST_ORBIT = timedelta(days=3)  # older than this, there is nothing to base a prediction on
 WANTED_INSIDE = 0.95
 # The middle of the falls first tested. Fixed, so later changes cannot move a fall across it.

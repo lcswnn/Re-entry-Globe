@@ -17,7 +17,7 @@ test("the drawn path passes Spain when Spain closes its sky and ends in the Paci
   expect(lon).toBeGreaterThan(-10); expect(lon).toBeLessThan(5);
   expect(lat).toBeGreaterThan(36); expect(lat).toBeLessThan(44);
   const [x, y] = demoBody.at(demoTime(61));
-  expect(x).toBeCloseTo(-118.21, 2); expect(y).toBeCloseTo(-5.82, 2); // the real orbit, not the draft's sketch
+  expect(x).toBeCloseTo(-117.9, 2); expect(y).toBeCloseTo(-5.54, 2); // the real orbit, not the draft's sketch
 });
 
 test("the path does not give away the ending before the reveal", () => {

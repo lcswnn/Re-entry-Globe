@@ -16,19 +16,18 @@ from datetime import datetime, timedelta, timezone
 
 import numpy as np
 
-from .atmosphere import DensityTable
+from .atmosphere import EARTH_RADIUS, J2, DensityTable
 from .sources import Orbit
 
 MU = 398600.4418  # km3/s2
-EARTH_RADIUS = 6378.137  # km
-J2 = 1.08263e-3
 END_KM = 80.0  # the fall counts as re-entry here
 MOST_ECCENTRIC = 0.03  # past falls show the model fails beyond this
 HISTORY = timedelta(days=2)  # how far back earlier orbits help to measure drag
 SHORTEST_GAP = timedelta(hours=6)
 LONGEST_DAYS = 40
+PUBLISHED_LAG = 1.14  # published decay rates trail a fall that is speeding up; measured on the older past falls
 HIGHEST_START_KM = 400.0  # anything higher is not falling soon
-SIGMA = 0.15  # spread of the drag factor between runs; chosen by backtest.py
+SIGMA = 0.17  # spread of the drag factor between runs; chosen by backtest.py
 
 
 @dataclass(frozen=True)
@@ -133,11 +132,11 @@ def _descend(orbit: Orbit, table: DensityTable) -> _Descent:
 
 
 def _measured_drag(orbit: Orbit, table: DensityTable, earlier: Sequence[Orbit]) -> float:
-    """Drag factor in m2/kg. The published rate of decay gives one estimate, and how far the orbit
-    really shrank over the last two days gives another. On past falls their average beat either alone.
+    """Drag factor in m2/kg. The published rate of decay, corrected for its lag, gives one estimate,
+    and how far the orbit really shrank over the last two days gives another. On past falls their average beat either alone.
     """
     a = _start_radius(orbit)
-    published = 2 / 3 * a * 2 * orbit.ndot / orbit.mean_motion / 86400 / _shrinking(a, orbit.ecc, table)[0]
+    published = PUBLISHED_LAG * 2 / 3 * a * 2 * orbit.ndot / orbit.mean_motion / 86400 / _shrinking(a, orbit.ecc, table)[0]
     recent = [o for o in earlier if timedelta(0) < orbit.epoch - o.epoch <= HISTORY] + [orbit]
     highest = max(recent, key=_start_radius)
     d = _descend(highest, table)

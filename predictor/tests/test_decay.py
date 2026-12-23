@@ -7,7 +7,7 @@ import pytest
 from conftest import fixture_text
 
 from reentry.atmosphere import density_table
-from reentry.decay import (Skipped, _descend, _measured_drag, _start_radius, nominal_track, possible_path,
+from reentry.decay import (PUBLISHED_LAG, Skipped, _descend, _measured_drag, _start_radius, nominal_track, possible_path,
                            simulate)
 from reentry.sources import SpaceWeather, parse_orbits
 
@@ -169,12 +169,12 @@ def test_a_stretched_orbit_rounds_out_as_it_falls():
 
 
 def test_published_rate_is_matched_whatever_the_shape():
-    """The simulated orbit must shrink at first as fast as the published figures say."""
+    """The simulated orbit must shrink at first as fast as the published figures say, allowing for their lag."""
     for orbit in (SL3, STRETCHED):
         d = _descend(orbit, TABLE)
         drag = _measured_drag(orbit, TABLE, [])
         km_per_day = (d.a[0] - d.a[1]) / (d.seconds[1] / drag) * 86400
-        assert km_per_day == pytest.approx(2 / 3 * d.a[0] * 2 * orbit.ndot / orbit.mean_motion, rel=0.05)
+        assert km_per_day == pytest.approx(PUBLISHED_LAG * 2 / 3 * d.a[0] * 2 * orbit.ndot / orbit.mean_motion, rel=0.05)
 
 
 def shrinking(times_h, faster):

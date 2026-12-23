@@ -45,7 +45,7 @@ export function HowItWorks() {
       <p>95% of the simulated falls land inside the window. The spread between runs was set from past falls. Every prediction is saved and never edited.</p>
       <p>Here, a fall is counted where the object drops below 80 km, about where it breaks up. Surviving pieces travel on along the same path, and can land hundreds of kilometres further on.</p>
       <h2>Accuracy</h2>
-      <p>Checked on {BACKTEST.objects} rocket bodies that had already fallen, using only what had been published at the time, from 6 hours to 10 days before each fall. The true time was inside the stated window in {Math.round(BACKTEST.insideWindow * 100)}% of {BACKTEST.predictions} predictions. The typical error was {Math.round(BACKTEST.medianErrorPct)}% of the time left.</p>
+      <p>Checked on {BACKTEST.objects} rocket bodies that had already fallen, using only what had been published at the time, from 3 hours to 10 days before each fall. The true time was inside the stated window in {Math.round(BACKTEST.insideWindow * 100)}% of {BACKTEST.predictions} predictions. The typical error was {Math.round(BACKTEST.medianErrorPct)}% of the time left.</p>
       <p>Large satellites have not been checked this way, and neither have the airspace chances.</p>
       <h2>What is tracked</h2>
       <p>Rocket stages, and satellites with a radar size of at least 5 m². Starlinks are designed to burn up, so they have their own button. Satellites whose size is not published can be missed. Objects in stretched orbits are left out until the orbit rounds out, because the model does badly on them.</p>
