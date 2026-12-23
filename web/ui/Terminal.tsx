@@ -259,7 +259,7 @@ export function Terminal() {
     if (!globe) return;
     const layout = () => {
       globe.resize();
-      if (inDemo) globe.shiftTo(0, innerHeight * 0.17);
+      if (inDemo) globe.shiftTo(0, innerHeight * (isSmall() ? 0.25 : 0.17));
       else if (isSmall()) globe.shiftTo(0, hasSelection ? innerHeight * 0.24 : 0);
       else globe.shiftTo(hasSelection ? 162 : 0, 0);
     };

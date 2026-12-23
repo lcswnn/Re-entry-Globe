@@ -246,8 +246,11 @@ button.strong, button[aria-pressed="true"], button:active { text-shadow: none; }
   #mobile { display: flex; gap: 10px; position: fixed; z-index: 8; left: 16px; right: 16px; bottom: 20px; }
   #mobile button { flex: 1; min-height: 48px; }
   #card { left: 16px !important; right: 16px; top: auto !important; bottom: 82px; width: auto; max-width: 420px; max-height: 52vh; overflow-y: auto; }
-  #demo .verdicts { grid-template-columns: 1fr; gap: 12px; }
-  #demo { max-height: 72vh; }
+  #demo .verdicts { gap: 8px 10px; }
+  #demo .verdicts > div { display: flex; flex-direction: column; justify-content: space-between; }
+  #demo .verdicts p { font-size: 14px; line-height: 1.2; }
+  #demo .verdicts canvas { zoom: .68; }
+  #demo { max-height: 56vh; }
   #demo .row { flex-wrap: wrap; }
 }
 @media (prefers-reduced-motion: reduce) { #boot.done { transition: none; } }

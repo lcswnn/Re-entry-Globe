@@ -61,3 +61,25 @@ test("fits a phone", async ({ browser }) => {
   await noSideways(page);
   await page.close();
 });
+
+for (const [width, height] of [[390, 664], [360, 780], [1440, 900]]) {
+  test(`the panel never covers the rocket at ${width} by ${height}`, async ({ browser }) => {
+    const page = await browser.newPage({ viewport: { width, height }, reducedMotion: "reduce" });
+    await serve(page);
+    await page.goto("/#demo");
+    const frame = page.locator("#leader rect");
+    const clear = async (step: number) => {
+      await expect(demo(page)).toContainText(`Step ${step} of 6`);
+      await expect.poll(async () => {
+        const [f, d, h] = [await frame.boundingBox(), await demo(page).boundingBox(), await page.locator("h1").boundingBox()];
+        return !!f && !!d && !!h && f.y > h.y + h.height && f.y + f.height < d.y;
+      }, { message: `step ${step}` }).toBe(true);
+    };
+    for (let step = 1; step <= 4; step++) { await clear(step); await next(page); }
+    await clear(5);
+    await demo(page).getByRole("button", { name: "CLOSE" }).click();
+    await clear(6);
+    await noSideways(page);
+    await page.close();
+  });
+}
