@@ -19,12 +19,14 @@ async function settled(page: Page) {
   await expect(page.locator("#terminal")).not.toHaveClass(/waking/);
 }
 
+/** Real input that carries its own times, so a slow test machine sees the same flick as a fast one: 200 pixels in an eighth of a second. */
 async function flick(page: Page, hold = 0, y = 640) {
+  const cdp = await page.context().newCDPSession(page);
+  const began = Date.now() / 1000;
+  const send = (type: "mousePressed" | "mouseMoved" | "mouseReleased", i: number, late = 0) =>
+    cdp.send("Input.dispatchMouseEvent", { type, x: 600 + i * 25, y, button: "left", buttons: type === "mouseReleased" ? 0 : 1, clickCount: 1, timestamp: began + i * 0.016 + late });
   await page.mouse.move(600, y);
-  await page.mouse.down();
-  for (let i = 1; i <= 8; i++) await page.mouse.move(600 + i * 25, y);
-  if (hold) await page.waitForTimeout(hold);
-  await page.mouse.up();
+  await Promise.all([send("mousePressed", 0), ...[1, 2, 3, 4, 5, 6, 7, 8].map((i) => send("mouseMoved", i)), send("mouseReleased", 8, hold / 1000)]);
 }
 
 test("a flick spins the Earth, and it slows to a stop", async ({ page }) => {
@@ -38,6 +40,12 @@ test("holding the Earth still before letting go leaves it there", async ({ page 
   await enter(page);
   await settled(page);
   await flick(page, 250);
+  expect(await drift(page)).toBeLessThan(3);
+});
+test("the Earth keeps up with a drag made while the screen is still turning on", async ({ page }) => {
+  await enter(page);
+  await page.waitForTimeout(600); // the picture has opened around the middle
+  await flick(page, 250, 460);
   expect(await drift(page)).toBeLessThan(3);
 });
 test("pressing a spinning Earth stops it", async ({ page }) => {
@@ -109,11 +117,12 @@ test.describe("on a phone", () => {
   test("a flick of the finger spins the Earth", async ({ page }) => {
     await enter(page);
     await settled(page);
-    const touch = await fingers(page);
-    await touch("touchStart", { x: 80, y: 300 });
-    for (let i = 1; i <= 8; i++) await touch("touchMove", { x: 80 + i * 30, y: 300 });
-    await touch("touchEnd");
-    expect(await drift(page)).toBeGreaterThan(8); // test machines deliver touches slowly, so this is a gentle flick
+    const cdp = await page.context().newCDPSession(page);
+    const began = Date.now() / 1000;
+    const send = (type: "touchStart" | "touchMove" | "touchEnd", i: number) =>
+      cdp.send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x: 80 + i * 25, y: 300 }], timestamp: began + i * 0.016 });
+    await Promise.all([send("touchStart", 0), ...[1, 2, 3, 4, 5, 6, 7, 8].map((i) => send("touchMove", i)), send("touchEnd", 9)]);
+    expect(await drift(page)).toBeGreaterThan(20);
   });
   test("a pinch does not spin it", async ({ page }) => {
     await enter(page);

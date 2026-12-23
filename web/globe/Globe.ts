@@ -67,7 +67,12 @@ export class Globe {
     this.renderer.dispose();
   }
 
-  setStill(still: boolean) { this.still = still; if (still) this.spin.stop(); }
+  setStill(still: boolean) {
+    this.still = still;
+    if (!still) return;
+    this.spin.stop();
+    this.blend = 1; // no camera flight either, even one already under way
+  }
   /** Called with an object's id when it is clicked. */
   onPick(fn: (id: string) => void) { this.picked = fn; }
   /** Slides the picture, in pixels, to leave room for a card. */
@@ -255,8 +260,12 @@ export class Globe {
   go(mode: "home", view?: HomeView): void;
   go(mode: "object" | "ground", view?: View): void;
   go(mode: Mode, view: HomeView & View = {}) {
-    this.mode = mode;
     this.spin.stop();
+    if (mode === "home" && this.mode === "home") { // already there, so nothing to fly: a flight would lag behind a drag
+      Object.assign(this.home, view);
+      return;
+    }
+    this.mode = mode;
     this.from = { pos: this.camera.position.clone(), target: (this.target ?? new THREE.Vector3()).clone(), up: this.camera.up.clone() };
     this.blend = this.still || !this.target ? 1 : 0;
     if (mode === "home") Object.assign(this.home, view);
