@@ -1,14 +1,15 @@
 // The outline Earth, the objects around it, their paths and the camera.
 import * as THREE from "three";
 import { mesh } from "topojson-client";
-import type { GeometryCollection, Topology } from "topojson-specification";
 import atlas from "world-atlas/countries-50m.json";
 import type { Airspaces } from "./airspaces";
 import { type Body, type Dot, type Glow, type Scene } from "./body";
 import { type HomeView, type View, dragHome, dragOrbit, sideOn } from "./camera";
 import { type LonLat, vec } from "./orbit";
+import { type World, onCut, smooth } from "./smooth";
+import { Spin } from "./spin";
 
-const world = atlas as unknown as Topology<{ countries: GeometryCollection }>;
+const world = smooth(atlas as unknown as World, 0.2); // softer than the real coast, by about 20 km
 
 const LINE = new THREE.Color("#f1f5ff");
 const AMBER = new THREE.Color("#ffbe3d");
@@ -17,6 +18,7 @@ const BLUE = new THREE.Color("#1337a5");
 const DEEP = new THREE.Color("#0f2d92");
 const BODY = 0.0125; // drawn size: heights are true to life, but at true size an object would be far too small to see
 const CLOSE = 0.455; // camera distance that shows an object about 80 pixels wide on a laptop
+const GLIDE = { far: 1.2, near: 0.6 }; // seconds a thrown Earth keeps going, whole and close up
 const LIFT = 0.002; // keeps paths and plumb lines just clear of the ground
 
 const V = (lon: number, lat: number, r = 1) => new THREE.Vector3(...vec(lon, lat)).multiplyScalar(r);
@@ -44,6 +46,7 @@ export class Globe {
   private curShift = { x: 0, y: 0 };
   private blend = 1;
   private touched = false;
+  private spin = new Spin();
   private target: THREE.Vector3 | null = null;
   private from = { pos: new THREE.Vector3(), target: new THREE.Vector3(), up: new THREE.Vector3(0, 1, 0) };
   private unbind = new AbortController();
@@ -63,7 +66,7 @@ export class Globe {
     this.renderer.dispose();
   }
 
-  setStill(still: boolean) { this.still = still; }
+  setStill(still: boolean) { this.still = still; if (still) this.spin.stop(); }
   /** Called with an object's id when it is clicked. */
   onPick(fn: (id: string) => void) { this.picked = fn; }
   /** Slides the picture, in pixels, to leave room for a card. */
@@ -90,9 +93,7 @@ export class Globe {
       for (let i = 1; i < line.length; i++) {
         const [a, b] = [line[i - 1], line[i]];
         if (Math.abs(b[0] - a[0]) > 180) continue;
-        // The data cuts land along the date line; leave those seams undrawn.
-        if (Math.abs(b[0]) > 179.99 && Math.abs(a[0]) > 179.99) continue;
-        if (b[1] < -89.9 && a[1] < -89.9) continue;
+        if (onCut(a) && onCut(b)) continue; // not a real coast
         p.push(...V(a[0], a[1]), ...V(b[0], b[1]));
       }
     this.scene.add(this.lines(p, kind === "coast" ? 1 : 0.42));
@@ -246,6 +247,7 @@ export class Globe {
   go(mode: "object" | "ground", view?: View): void;
   go(mode: Mode, view: HomeView & View = {}) {
     this.mode = mode;
+    this.spin.stop();
     this.from = { pos: this.camera.position.clone(), target: (this.target ?? new THREE.Vector3()).clone(), up: this.camera.up.clone() };
     this.blend = this.still || !this.target ? 1 : 0;
     if (mode === "home") Object.assign(this.home, view);
@@ -268,6 +270,10 @@ export class Globe {
     return { pos, target, up };
   }
 
+  private drag(dx: number, dy: number) {
+    if (this.mode === "home") dragHome(this.home, dx, dy);
+    else dragOrbit(this.orbit, dx, dy);
+  }
   private bindInput() {
     const pts = new Map<number, PointerEvent>();
     let moved = 0;
@@ -277,7 +283,15 @@ export class Globe {
       if (this.mode === "home") this.home.dist = Math.min(6, Math.max(2.1, this.home.dist * k));
       else this.orbit.dist = Math.min(2.6, Math.max(0.14, this.orbit.dist * k));
     };
-    c.addEventListener("pointerdown", (e) => { pts.set(e.pointerId, e); c.setPointerCapture(e.pointerId); moved = 0; this.touched = true; }, { signal });
+    c.addEventListener("pointerdown", (e) => {
+      pts.set(e.pointerId, e);
+      c.setPointerCapture(e.pointerId);
+      moved = 0;
+      this.touched = true;
+      // A second finger makes it a pinch, which never throws the Earth.
+      if (pts.size === 1) this.spin.grab(e.clientX, e.clientY, e.timeStamp);
+      else this.spin.stop();
+    }, { signal });
     c.addEventListener("pointermove", (e) => {
       const last = pts.get(e.pointerId);
       if (!last) return;
@@ -286,13 +300,16 @@ export class Globe {
       if (other) {
         const d = (p: PointerEvent) => Math.hypot(p.clientX - other.clientX, p.clientY - other.clientY);
         zoom(d(last) / Math.max(1, d(e)));
-      } else if (this.mode === "home") dragHome(this.home, dx, dy);
-      else dragOrbit(this.orbit, dx, dy);
+      } else this.drag(dx, dy);
+      this.spin.move(e.clientX, e.clientY, e.timeStamp);
       moved += Math.abs(dx) + Math.abs(dy);
       pts.set(e.pointerId, e);
     }, { signal });
     const end = (e: PointerEvent) => {
-      if (pts.delete(e.pointerId) && e.type === "pointerup" && moved < 6) this.pick(e.clientX, e.clientY);
+      if (!pts.delete(e.pointerId)) return;
+      if (e.type !== "pointerup" || this.still) this.spin.stop();
+      else if (moved < 6) { this.spin.stop(); this.pick(e.clientX, e.clientY); }
+      else this.spin.release(e.timeStamp);
     };
     c.addEventListener("pointerup", end, { signal });
     c.addEventListener("pointercancel", end, { signal });
@@ -334,6 +351,7 @@ export class Globe {
   }
   frame(now: number, dt: number) {
     if (this.mode === "home" && !this.still && !this.touched) this.home.lon += dt * 1.6;
+    if (this.spin.turning) this.drag(...this.spin.step(dt, this.mode === "home" ? GLIDE.far : GLIDE.near));
     const w = this.wanted();
     this.blend = Math.min(1, this.blend + dt / 2.1);
     const k = this.blend < 0.5 ? 4 * this.blend ** 3 : 1 - (-2 * this.blend + 2) ** 3 / 2;
