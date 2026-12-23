@@ -122,3 +122,10 @@ def test_no_usable_space_weather_is_an_error():
 def test_weather_known_before_a_moment_uses_no_hindsight():
     sw = weather_known_before(SW, datetime(2026, 12, 22, 9, tzinfo=timezone.utc))
     assert (sw.f107, sw.f107a, sw.ap) == (84.4, 109.0, 6)  # the 21st: its own flux, and the 81 days up to it
+
+
+def test_publication_time_is_read_when_given():
+    head, row = fixture_text("decaying.csv").splitlines()[:2]
+    assert parse_orbits(f"{head}\n{row}")[0].published is None
+    [o] = parse_orbits(f"{head},CREATION_DATE\n{row},2026-12-22T15:01:02")
+    assert o.published == datetime(2026, 12, 22, 15, 1, 2, tzinfo=timezone.utc)

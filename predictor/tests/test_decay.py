@@ -1,13 +1,14 @@
 import time
 from dataclasses import replace
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 import numpy as np
 import pytest
 from conftest import fixture_text
 
 from reentry.atmosphere import density_table
-from reentry.decay import Skipped, nominal_track, possible_path, simulate
+from reentry.decay import (Skipped, _descend, _measured_drag, _start_radius, nominal_track, possible_path,
+                           simulate)
 from reentry.sources import SpaceWeather, parse_orbits
 
 SL3 = next(o for o in parse_orbits(fixture_text("decaying.csv")) if o.norad == 5118)
@@ -68,10 +69,11 @@ def test_same_seed_same_answer():
 
 def test_starts_where_the_orbit_data_says():
     first = nominal_track(SL3, TABLE)[0]
-    u = np.radians(SL3.argp + SL3.mean_anom)
+    m = np.radians(SL3.mean_anom)
+    u = np.radians(SL3.argp) + m + 2 * SL3.ecc * np.sin(m)  # the true angle, for a slightly stretched orbit
     assert first.hours == 0
     assert first.lat == pytest.approx(np.degrees(np.arcsin(np.sin(np.radians(SL3.inc)) * np.sin(u))), abs=0.01)
-    assert first.alt_km == pytest.approx(214.4, abs=0.5)
+    assert first.alt_km == pytest.approx(214.4 - 6592.5 * SL3.ecc * np.cos(m), abs=0.5)
 
 
 def test_ground_position_against_sidereal_time():
@@ -125,10 +127,10 @@ def test_track_can_be_made_to_end_at_a_known_time():
 
 
 def test_stretched_orbit_is_skipped():
-    """The model assumes a near-circular orbit, and past falls show it fails on stretched ones."""
-    got = simulate(replace(SL3, ecc=0.0101), TABLE)
+    """Past falls show the model fails on very stretched orbits."""
+    got = simulate(replace(SL3, ecc=0.0301), TABLE)
     assert isinstance(got, Skipped) and "stretched" in got.reason
-    assert not isinstance(simulate(replace(SL3, ecc=0.0099), TABLE), Skipped)
+    assert not isinstance(simulate(replace(SL3, ecc=0.0299, mean_motion=15.8, ndot=0.02), TABLE), Skipped)
 
 
 def test_falls_already_ruled_out_are_left_out():
@@ -150,3 +152,74 @@ def test_nothing_changes_while_every_fall_is_still_possible():
 def test_after_the_window_the_whole_prediction_stands():
     """So the site can say it is expected to have fallen, rather than keep moving the window."""
     assert (simulate(SL3, TABLE, after_h=FALLS.high_h + 1).hours == FALLS.hours).all()
+
+
+# About 152 by 419 km: half its long axis is 6,664 km.
+STRETCHED = replace(SL3, mean_motion=15.96, ecc=0.02, ndot=0.004)
+
+
+def test_a_stretched_orbit_rounds_out_as_it_falls():
+    """Drag bites hardest at the low point, so the high point comes down first."""
+    track = nominal_track(STRETCHED, TABLE)
+    heights = np.array([p.alt_km for p in track])
+    lap = 45  # points, 2 minutes apart
+    swing = [np.ptp(heights[i:i + lap]) for i in (0, len(heights) // 2, len(heights) - 3 * lap)]
+    assert 230 < swing[0] < 290 and swing[0] > swing[1] > swing[2]
+    assert heights[:lap].min() == pytest.approx(152, abs=3)
+
+
+def test_published_rate_is_matched_whatever_the_shape():
+    """The simulated orbit must shrink at first as fast as the published figures say."""
+    for orbit in (SL3, STRETCHED):
+        d = _descend(orbit, TABLE)
+        drag = _measured_drag(orbit, TABLE, [])
+        km_per_day = (d.a[0] - d.a[1]) / (d.seconds[1] / drag) * 86400
+        assert km_per_day == pytest.approx(2 / 3 * d.a[0] * 2 * orbit.ndot / orbit.mean_motion, rel=0.05)
+
+
+def shrinking(times_h, faster):
+    """Earlier orbits of SL-3 as they would be if its drag were `faster` times what its latest rate says."""
+    d = _descend(replace(SL3, mean_motion=16.0), TABLE)
+    drag = _measured_drag(SL3, TABLE, []) * faster
+    now = np.interp(-_start_radius(SL3), -d.a, d.seconds)
+    out = []
+    for h in times_h:
+        a = np.interp(now - h * 3600 * drag, d.seconds, d.a)
+        out.append(replace(SL3, epoch=SL3.epoch - timedelta(hours=h), mean_motion=86400 / (2 * np.pi) * np.sqrt(398600.4418 / a**3)))
+    return out
+
+
+def test_drag_is_averaged_with_what_earlier_orbits_show():
+    alone = _measured_drag(SL3, TABLE, [])
+    assert _measured_drag(SL3, TABLE, shrinking((8, 20, 30, 44), 1.44)) == pytest.approx(alone * 1.2, rel=0.01)
+    assert simulate(SL3, TABLE, earlier=shrinking((8, 20, 30, 44), 1.44)).nominal.hours == pytest.approx(FALLS.nominal.hours / 1.2, rel=0.01)
+
+
+def test_one_bad_earlier_orbit_hardly_matters():
+    good = shrinking((6, 12, 18, 24, 30, 36, 42), 1.44)
+    bad = [replace(o, mean_motion=15.9) if i == 3 else o for i, o in enumerate(good)]
+    assert _measured_drag(SL3, TABLE, bad) == pytest.approx(_measured_drag(SL3, TABLE, good), rel=0.05)
+
+
+def test_earlier_orbits_that_cannot_help_are_ignored():
+    alone = _measured_drag(SL3, TABLE, [])
+    for useless in (shrinking((3,), 2), shrinking((60, 80), 2), shrinking((24,), -1), [SL3]):
+        assert _measured_drag(SL3, TABLE, useless) == alone
+
+
+def test_path_and_track_use_the_same_drag_as_the_falls():
+    earlier = shrinking((8, 20, 30, 44), 1.44)
+    falls = simulate(SL3, TABLE, earlier=earlier)
+    end = nominal_track(SL3, TABLE, earlier=earlier)[-1]
+    assert end.hours == pytest.approx(falls.nominal.hours)
+    near = min(possible_path(SL3, TABLE, falls, earlier=earlier), key=lambda p: abs(p.hours - end.hours))
+    assert apart(near.lon, near.lat, falls.nominal.lon, falls.nominal.lat) < 3
+
+
+def test_the_low_point_of_the_orbit_moves_round():
+    """Earth's bulge turns the orbit within its plane: about 8 degrees a day here for an inclination of 41.5."""
+    o = replace(SL3, inc=41.5, ecc=0.0)
+    d = _descend(o, TABLE)
+    drag = _measured_drag(o, TABLE, [])
+    day = np.interp(3600, d.seconds / drag, d.swung / drag) * 24
+    assert np.degrees(day) == pytest.approx(8.0, abs=0.3)

@@ -5,7 +5,7 @@ export interface Chance { id: string; name: string; p: number }
 
 /** Angles in degrees. meanMotion is laps per day; ndot is half its true rate of change, as published. */
 export interface OrbitData {
-  epoch: string; meanMotion: number; ndot: number; inc: number; raan: number; argp: number; meanAnom: number;
+  epoch: string; meanMotion: number; ndot: number; ecc: number; inc: number; raan: number; argp: number; meanAnom: number;
 }
 
 export interface Fall {

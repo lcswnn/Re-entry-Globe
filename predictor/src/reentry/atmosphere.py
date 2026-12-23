@@ -8,8 +8,8 @@ import pymsis
 
 from .sources import SpaceWeather
 
-LOWEST_KM, HIGHEST_KM = 80.0, 400.0
-_HEIGHTS = np.arange(LOWEST_KM, HIGHEST_KM + 1, 4.0)
+LOWEST_KM, HIGHEST_KM = 80.0, 1000.0
+_HEIGHTS = np.concatenate([np.arange(LOWEST_KM, 400, 4.0), np.arange(400, HIGHEST_KM + 1, 25.0)])
 _POINTS = 24  # places sampled around the orbit
 
 

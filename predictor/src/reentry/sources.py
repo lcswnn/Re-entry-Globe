@@ -33,6 +33,7 @@ class Orbit:
     argp: float
     mean_anom: float
     ndot: float  # as published: half the true rate, laps per day squared
+    published: datetime | None = None  # only past orbits say
 
 
 @dataclass(frozen=True)
@@ -93,6 +94,10 @@ def _number(text: str) -> float:
     return value
 
 
+def _utc(text: str) -> datetime:
+    return datetime.fromisoformat(text).replace(tzinfo=timezone.utc)
+
+
 def parse_orbits(text: str) -> list[Orbit]:
     """Rows that cannot be read are left out."""
     orbits = []
@@ -101,14 +106,15 @@ def parse_orbits(text: str) -> list[Orbit]:
             orbits.append(Orbit(
                 norad=int(r["NORAD_CAT_ID"]),
                 name=r["OBJECT_NAME"].strip(),
-                epoch=datetime.fromisoformat(r["EPOCH"]).replace(tzinfo=timezone.utc),
+                epoch=_utc(r["EPOCH"]),
                 mean_motion=_number(r["MEAN_MOTION"]),
                 ecc=_number(r["ECCENTRICITY"]),
                 inc=_number(r["INCLINATION"]),
                 raan=_number(r["RA_OF_ASC_NODE"]),
                 argp=_number(r["ARG_OF_PERICENTER"]),
                 mean_anom=_number(r["MEAN_ANOMALY"]),
-                ndot=_number(r["MEAN_MOTION_DOT"])))
+                ndot=_number(r["MEAN_MOTION_DOT"]),
+                published=_utc(r["CREATION_DATE"]) if r.get("CREATION_DATE") else None))
         except (KeyError, TypeError, ValueError):
             continue
     return orbits

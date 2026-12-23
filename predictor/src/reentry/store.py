@@ -10,13 +10,18 @@ from .airspace import Chance, Moment
 from .decay import Falls, PathPoint, TrackPoint
 from .sources import CatalogEntry, Orbit, SpaceWeather
 
-MODEL = "physics-1"
+MODEL = "physics-2"
 
 
 def _orbit_json(o: Orbit) -> Jsonb:
     """The shape the site reads; see OrbitData in web/lib/types.ts."""
     return Jsonb({"epoch": o.epoch.isoformat(), "meanMotion": o.mean_motion, "ndot": o.ndot, "ecc": o.ecc,
                   "inc": o.inc, "raan": o.raan, "argp": o.argp, "meanAnom": o.mean_anom})
+
+
+def _orbit_from(norad: int, name: str, o: dict) -> Orbit:
+    return Orbit(norad, name, datetime.fromisoformat(o["epoch"]), o["meanMotion"], o["ecc"], o["inc"], o["raan"],
+                 o["argp"], o["meanAnom"], o["ndot"])
 
 
 def _after(orbit: Orbit, hours: float) -> datetime:
@@ -59,6 +64,18 @@ class Store:
             (orbit.norad, orbit.name, kind, entry and entry.owner, entry and entry.launched, entry and entry.rcs,
              _orbit_json(orbit)))
 
+    def save_orbit(self, orbit: Orbit) -> None:
+        """Keep an orbit, so that later runs can see how fast the object has been sinking."""
+        self._db.execute("insert into recent_orbits (norad, epoch, name, orbit) values (%s, %s, %s, %s) on conflict do nothing",
+                         (orbit.norad, orbit.epoch, orbit.name, _orbit_json(orbit)))
+
+    def recent_orbits(self, norad: int) -> list[Orbit]:
+        return [_orbit_from(norad, name, o) for name, o in self._db.execute(
+            "select name, orbit from recent_orbits where norad = %s order by epoch", (norad,))]
+
+    def forget_orbits(self, before: datetime) -> None:
+        self._db.execute("delete from recent_orbits where epoch < %s", (before,))
+
     def mark_check(self, norad: int, outcome: str) -> None:
         """Record why the newest run gave a known object no new prediction: not_due or unusable."""
         self._db.execute("update objects set last_check = %s where norad = %s", (outcome, norad))
@@ -68,11 +85,11 @@ class Store:
         spot = falls.nominal
         return self._db.execute(
             """insert into predictions (run_id, norad, orbit, weather, model, seed, nominal_at, low_at, high_at,
-                                        margin_h, lon, lat, chances)
-               values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) returning id""",
+                                        margin_h, lon, lat, chances, drag)
+               values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) returning id""",
             (run_id, orbit.norad, _orbit_json(orbit), Jsonb(asdict(weather)), MODEL, seed, _after(orbit, spot.hours),
              _after(orbit, falls.low_h), _after(orbit, falls.high_h), falls.margin_h, spot.lon, spot.lat,
-             Jsonb([asdict(c) for c in chances]))).fetchone()[0]
+             Jsonb([asdict(c) for c in chances]), falls.drag)).fetchone()[0]
 
     def save_path(self, norad: int, orbit: Orbit, prediction_id: int, path: list[PathPoint],
                   track: list[TrackPoint], moments: list[Moment] = []) -> None:

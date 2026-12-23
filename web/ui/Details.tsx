@@ -39,11 +39,12 @@ export function HowItWorks() {
       <p>Rocket stages and dead satellites lose height as they brush the upper atmosphere. The path is predictable. The moment they drop is not.</p>
       <p>These objects cover nearly 8 km every second, so being 10 minutes off moves the spot by more than 4,000 km. That is why the site shows a thin line through every place it could fall, brighter where that is likelier, as well as a pulse, and says &ldquo;too early to say where&rdquo; while the margin is over 12 hours.</p>
       <h2>The method</h2>
-      <p>Every few hours, the model reads each object&rsquo;s latest public orbit and how fast it is sinking. It works out the drag, then simulates {RUNS.toLocaleString("en-GB")} falls through a model of the upper atmosphere (NRLMSIS 2.1) driven by the Sun&rsquo;s activity.</p>
-      <p>95% of the simulated falls land inside the margin shown. Every prediction is saved and never edited.</p>
+      <p>Every few hours, the model reads each object&rsquo;s latest public orbit, and how fast it has been sinking over the last two days. It works out the drag, then simulates {RUNS.toLocaleString("en-GB")} falls through a model of the upper atmosphere (NRLMSIS 2.1) driven by the Sun&rsquo;s activity.</p>
+      <p>95% of the simulated falls land inside the window. The spread between runs was set from past falls. Every prediction is saved and never edited.</p>
+      <p>Here, a fall is counted where the object drops below 80 km, about where it breaks up. Surviving pieces travel on along the same path, and can land hundreds of kilometres further on.</p>
       <h2>Accuracy</h2>
-      <p>Checked on {BACKTEST.objects} rocket bodies that had already fallen, using only what was known before each fall. The true time was inside the stated window in {Math.round(BACKTEST.insideWindow * 100)}% of {BACKTEST.predictions} predictions. The typical error was {Math.round(BACKTEST.medianErrorPct)}% of the time left.</p>
-      <p>Large satellites have not been checked this way, and neither have the places or airspace chances.</p>
+      <p>Checked on {BACKTEST.objects} rocket bodies that had already fallen, using only what had been published at the time, from 6 hours to 10 days before each fall. The true time was inside the stated window in {Math.round(BACKTEST.insideWindow * 100)}% of {BACKTEST.predictions} predictions. The typical error was {Math.round(BACKTEST.medianErrorPct)}% of the time left.</p>
+      <p>Large satellites have not been checked this way, and neither have the airspace chances.</p>
       <h2>What is tracked</h2>
       <p>Rocket stages, and satellites with a radar size of at least 5 m². Starlinks are designed to burn up, so they have their own button. Satellites whose size is not published can be missed. Objects in stretched orbits are left out until the orbit rounds out, because the model does badly on them.</p>
       <h2>Sources</h2>

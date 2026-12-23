@@ -56,6 +56,18 @@ alter table runs add column if not exists left_out integer not null default 0;
 -- moments: [[time, airspace id or null, share of falls in the 10 minutes before]]
 alter table current_paths add column if not exists moments jsonb not null default '[]';
 
+-- drag: the measured drag factor (m2/kg) of the most likely fall; with the orbit, weather and seed it repeats a prediction.
+alter table predictions add column if not exists drag double precision;
+
+-- The predictor's own notes: each tracked object's orbits from the last days, to measure how fast it sinks.
+create table if not exists recent_orbits (
+  norad  integer not null,
+  epoch  timestamptz not null,
+  name   text not null,
+  orbit  jsonb not null,
+  primary key (norad, epoch)
+);
+
 -- A saved prediction is never changed, not even by the database owner.
 create or replace function predictions_are_permanent() returns trigger language plpgsql as $$
 begin
@@ -81,6 +93,7 @@ grant usage on schema public to predictor, web;
 grant select on objects, runs, predictions, current_paths to predictor, web;
 grant insert on objects, runs, predictions, current_paths to predictor;
 grant update on objects, runs, current_paths to predictor;
+grant select, insert, delete on recent_orbits to predictor;
 
 -- Hosts such as Supabase can expose tables in "public" on a public web API. Nobody but
 -- the two roles above gets in: other roles lose any grant, and would see no rows anyway.
@@ -89,7 +102,7 @@ declare
   t text;
   r text;
 begin
-  foreach t in array array['objects', 'runs', 'predictions', 'current_paths'] loop
+  foreach t in array array['objects', 'runs', 'predictions', 'current_paths', 'recent_orbits'] loop
     execute format('revoke all on %I from public', t);
     for r in select rolname from pg_roles where rolname in ('anon', 'authenticated', 'service_role') loop
       execute format('revoke all on %I from %I', t, r);

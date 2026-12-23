@@ -5,7 +5,7 @@ import type { Feed, Item, OrbitData } from "../lib/types";
 const HOUR = 3600_000;
 const iso = (ms: number) => new Date(ms).toISOString();
 const orbit = (over: Partial<OrbitData> = {}): OrbitData => ({
-  epoch: iso(Date.now() - 2 * HOUR), meanMotion: 16.3, ndot: 0.04, inc: 65, raan: 40, argp: 280, meanAnom: 80, ...over,
+  epoch: iso(Date.now() - 2 * HOUR), meanMotion: 16.3, ndot: 0.04, ecc: 0.0005, inc: 65, raan: 40, argp: 280, meanAnom: 80, ...over,
 });
 
 /** Falls in 6 hours, ± 2 hours, with a track and a possible path. */

@@ -5,7 +5,7 @@ export const NOW = new Date("2026-12-23T18:00:00Z");
 const hours = (h: number) => new Date(NOW.getTime() + h * 3600_000).toISOString();
 
 export const SL3: OrbitData = {
-  epoch: "2026-12-22T13:54:36.208800+00:00", meanMotion: 16.21888435, ndot: 0.00905089,
+  epoch: "2026-12-22T13:54:36.208800+00:00", meanMotion: 16.21888435, ndot: 0.00905089, ecc: 0.0004253,
   inc: 81.2161, raan: 47.4369, argp: 281.8362, meanAnom: 78.2446,
 };
 
@@ -24,12 +24,12 @@ export function item({ inHours = 6, marginH = 4, highInHours = inHours + marginH
 
 export const iss: Item = {
   norad: 25544, name: "ISS (ZARYA)", kind: "iss", owner: "ISS", launched: "1998-11-20", rcs: 399, fall: null,
-  orbit: { epoch: "2026-12-23T12:00:00Z", meanMotion: 15.498, ndot: 0.0001, inc: 51.63, raan: 100, argp: 50, meanAnom: 310 },
+  orbit: { epoch: "2026-12-23T12:00:00Z", meanMotion: 15.498, ndot: 0.0001, ecc: 0.0005, inc: 51.63, raan: 100, argp: 50, meanAnom: 310 },
 };
 
 export const starlink: Item = {
   norad: 44748, name: "STARLINK-1043", kind: "burns_up", owner: "US", launched: "2019-11-11", rcs: null, fall: null,
-  orbit: { epoch: "2026-12-23T12:00:00Z", meanMotion: 16.1, ndot: 0.004, inc: 53.03, raan: 20, argp: 90, meanAnom: 200 },
+  orbit: { epoch: "2026-12-23T12:00:00Z", meanMotion: 16.1, ndot: 0.004, ecc: 0.0003, inc: 53.03, raan: 20, argp: 90, meanAnom: 200 },
 };
 
 export const feed = (items: Item[], over: Partial<Feed> = {}): Feed => ({ items, updatedAt: hours(-1), stale: false, leftOut: 0, ...over });

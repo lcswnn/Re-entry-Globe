@@ -26,7 +26,7 @@ def saved(store):
 def test_saved_prediction_reads_back_unchanged(store, rows, saved):
     run, prediction = saved
     [p] = rows("select * from predictions")
-    assert (p["id"], p["run_id"], p["norad"], p["model"], p["seed"]) == (prediction, run, 5118, "physics-1", 1)
+    assert (p["id"], p["run_id"], p["norad"], p["model"], p["seed"]) == (prediction, run, 5118, "physics-2", 1)
     assert p["orbit"] == {"epoch": "2026-12-22T13:54:36.208800+00:00", "meanMotion": 16.21888435, "ndot": 0.00905089,
                           "ecc": 0.0004253, "inc": 81.2161, "raan": 47.4369, "argp": 281.8362, "meanAnom": 78.2446}
     assert p["weather"] == {"f107": 82.1, "f107a": 104.6, "ap": 5}
@@ -111,6 +111,8 @@ def test_predictor_role_can_do_its_job(store, rows):
     store.save_path(5118, SL3, p, [], [])
     store.save_path(5118, SL3, p, [], [])
     store.mark_decayed(5118, date(2026, 12, 28))
+    store.save_orbit(SL3)
+    store.forget_orbits(SL3.epoch + timedelta(days=1))
     store.finish_run(run, "ok", "")
     with pytest.raises(psycopg.errors.InsufficientPrivilege):
         store._db.execute("delete from predictions")
@@ -130,7 +132,7 @@ def test_supabase_public_api_roles_get_nothing(rows, schema_sql):
     rows(schema_sql)
     for role in ("anon", "authenticated"):
         rows(f"set role {role}")
-        for table in ("objects", "runs", "predictions", "current_paths"):
+        for table in ("objects", "runs", "predictions", "current_paths", "recent_orbits"):
             for change in (f"select * from {table}", f"insert into {table} default values", f"truncate {table} cascade"):
                 with pytest.raises(psycopg.errors.InsufficientPrivilege):
                     rows(change)
@@ -150,3 +152,16 @@ def test_schema_upgrades_a_database_made_before_the_later_columns(rows, saved, s
          "alter table current_paths drop column moments")
     rows(schema_sql)
     assert rows("select last_check from objects") == [{"last_check": "predicted"}]
+
+
+def test_an_orbit_reads_back_the_same_and_is_kept_once(store):
+    store.save_orbit(SL3)
+    store.save_orbit(SL3)
+    assert store.recent_orbits(5118) == [SL3]
+    assert store.recent_orbits(1) == []
+
+
+def test_the_site_cannot_read_the_orbit_history(rows):
+    rows("set role web")
+    with pytest.raises(psycopg.errors.InsufficientPrivilege):
+        rows("select * from recent_orbits")

@@ -1,9 +1,9 @@
 "use client";
 // The whole terminal: loads the parts, holds what is selected, and keeps the globe and panels in step.
 import { useCallback, useEffect, useRef, useState } from "react";
-import { DEMO_LANDS, STEPS, demoBody, demoTime } from "@/demo/steps";
+import { DEMO_LANDS, STEPS, demoBody, demoPath, demoTime } from "@/demo/steps";
 import { Airspaces } from "@/globe/airspaces";
-import { bodyOf, dialEnd, dotted, scene } from "@/globe/body";
+import { bodyOf, dialEnd, scene } from "@/globe/body";
 import type { Globe } from "@/globe/Globe";
 import type { Feed, Item } from "@/lib/types";
 import { ago, span, stage } from "@/lib/view";
@@ -230,7 +230,7 @@ export function Terminal() {
     const s = STEPS[step];
     globe.clearSelection();
     globe.focusOn("demo");
-    globe.dotted(dotted(demoBody.at, demoTime(-60), DEMO_LANDS, DEMO_LANDS));
+    globe.dotted(demoPath(step));
     if (s.kind === "reveal") globe.addPulse(...demoBody.at(DEMO_LANDS));
     globe.go(...s.view);
   }, [globe, step]);

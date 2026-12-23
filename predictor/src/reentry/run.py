@@ -22,6 +22,7 @@ AIRSPACES = Path(__file__).parents[3] / "data" / "airspaces.geojson"
 ISS = 25544
 DUE_WITHIN = timedelta(days=30)
 PLACEABLE_MARGIN_H = 12  # with a wider margin it is too early to say where
+KEEP_ORBITS = timedelta(days=10)
 SHORTEST_GAP = timedelta(hours=2)  # CelesTrak: each file at most once per 2 hours
 
 
@@ -40,7 +41,9 @@ def _predict(store: Store, run_id: int, orbit: Orbit, entry: CatalogEntry | None
     The catalogue has not reported a fall, so the object is taken to be still up now.
     """
     table = density_table(orbit.inc, orbit.epoch, weather)
-    falls = simulate(orbit, table, after_h=(now - orbit.epoch) / timedelta(hours=1))
+    store.save_orbit(orbit)
+    earlier = store.recent_orbits(orbit.norad)
+    falls = simulate(orbit, table, after_h=(now - orbit.epoch) / timedelta(hours=1), earlier=earlier)
     if isinstance(falls, NotDue):
         return ""
     if isinstance(falls, Skipped):
@@ -48,7 +51,7 @@ def _predict(store: Store, run_id: int, orbit: Orbit, entry: CatalogEntry | None
     if orbit.epoch + timedelta(hours=falls.nominal.hours) > now + DUE_WITHIN:
         return ""
     placeable = falls.margin_h <= PLACEABLE_MARGIN_H
-    path = possible_path(orbit, table, falls) if placeable else []
+    path = possible_path(orbit, table, falls, earlier) if placeable else []
     track = nominal_track(orbit, table, ends_at_h=falls.nominal.hours) if placeable else []
     with store.together():
         store.save_object(orbit, entry, kind)
@@ -106,6 +109,7 @@ def run_once(store: Store, fetch: Callable[[str], str], now: datetime) -> RunRes
             not_due += 1
             store.mark_check(orbit.norad, "not_due")
 
+    store.forget_orbits(now - KEEP_ORBITS)
     notes += [f"{norad}: {reason}" for norad, reason in result.skipped.items()]
     nothing_worked = result.skipped and not result.saved and not not_due
     result.status = "failed" if nothing_worked else "partial" if notes else "ok"

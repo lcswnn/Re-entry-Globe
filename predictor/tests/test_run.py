@@ -184,3 +184,29 @@ def test_falls_before_now_are_not_counted(store, rows):
         by_id[airspace] = by_id.get(airspace, 0) + share
     for chance in p["chances"]:
         assert by_id[chance["id"]] == pytest.approx(chance["p"], abs=1e-3)
+
+
+def test_orbits_are_kept_and_used_to_measure_drag(store, rows):
+    f = feed()
+    run_once(store, f, NOW)
+    [first] = rows("select drag, model from predictions where norad = 5118")
+    assert first["model"] == "physics-2" and first["drag"] > 0
+    # A day later the orbit has shrunk further than its published rate explains.
+    line = next(l for l in f.files[DECAYING_URL].splitlines() if ",5118," in l)
+    moved = line.replace("2026-12-22T", "2026-12-23T").replace("16.21888435", "16.28")
+    run_once(store, feed({DECAYING_URL: f.files[DECAYING_URL].replace(line, moved)}), NOW + timedelta(days=1))
+    assert len(rows("select * from recent_orbits where norad = 5118")) == 2
+    second = rows("select drag from predictions where norad = 5118 order by id")[-1]
+    assert second["drag"] > first["drag"] * 1.1
+
+
+def test_orbits_of_objects_not_due_yet_are_kept_too(store, rows):
+    run_once(store, feed(slower(".13E-2")), NOW)
+    assert len(rows("select * from recent_orbits where norad = 5118")) == 1
+    assert rows("select * from recent_orbits where norad = 44748") == []  # Starlinks are not predicted
+
+
+def test_old_orbits_are_cleared_out(store, rows):
+    run_once(store, feed(), NOW)
+    run_once(store, feed(), NOW + timedelta(days=11))
+    assert rows("select * from recent_orbits") == []

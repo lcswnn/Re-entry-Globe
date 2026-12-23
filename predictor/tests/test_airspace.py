@@ -12,7 +12,7 @@ AIR = Airspaces.load(Path(__file__).parents[2] / "data" / "airspaces.geojson")
 def falls_at(places):
     lon, lat = np.array(places, dtype=float).T
     hours = np.ones(len(places))
-    return Falls(hours, lon, lat, Spot(1, lon[0], lat[0]), 1, 1, 0)
+    return Falls(hours, lon, lat, Spot(1, lon[0], lat[0]), 1, 1, 0, 0.01)
 
 
 @pytest.mark.parametrize("lon,lat,want", [
@@ -52,7 +52,7 @@ def test_places_in_no_region_count_for_none():
 
 def test_moments_say_when_each_airspace_could_be_hit():
     lon, lat = np.array([(-3.7, 40.4)] * 3 + [(2.2, 41.4)]).T
-    falls = Falls(np.array([1.01, 1.02, 1.3, 1.3]), lon, lat, Spot(1.01, -3.7, 40.4), 1, 1.3, 0.15)
+    falls = Falls(np.array([1.01, 1.02, 1.3, 1.3]), lon, lat, Spot(1.01, -3.7, 40.4), 1, 1.3, 0.15, 0.01)
     got = AIR.moments(falls)
     assert [(round(m.hours, 3), m.id, m.share) for m in got] == [
         (1.167, "LECM", .5), (1.333, "LECB", .25), (1.333, "LECM", .25)]

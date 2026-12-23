@@ -1,5 +1,7 @@
 # How the physics model did on past falls
 
+> This is the first model. It has been replaced; see [backtest-physics-2.md](backtest-physics-2.md).
+
 Run on 23 December 2026 with model `physics-1`: 4,000 runs per prediction, drag spread σ = 0.18.
 
 ## Result

@@ -8,18 +8,22 @@ import argparse
 import csv
 import http.cookiejar
 import io
+import math
 import os
+import re
 import statistics
 import time
 import urllib.parse
 import urllib.request
+from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
+from multiprocessing import Pool
 from pathlib import Path
 
 from .atmosphere import density_table
-from .decay import SIGMA, Skipped, simulate
+from .decay import SIGMA, NotDue, Skipped, simulate
 from .sources import WEATHER_URL, Orbit, SourceError, SpaceWeather, fetch, parse_orbits, weather_known_before
 
 CACHE = Path(__file__).parents[2] / "cache"  # ignored by git
@@ -27,17 +31,22 @@ SITE = "https://www.space-track.org"
 SECONDS_BETWEEN_REQUESTS = 13  # keeps under both 30 a minute and 300 an hour
 TOGETHER = 10  # objects per request for orbits
 PRECISE_MINUTES = 15  # a final fall time must be known at least this well
-LEAD_DAYS = {10: 2.0, 3: 0.75, 1: 0.4}  # days before the fall, and how far off an orbit may be
-WANTED_INSIDE = 0.90
+LEAD_DAYS = (10, 3, 1, 0.25)  # when each fall is predicted, in days before it
+OLDEST_ORBIT = timedelta(days=3)  # older than this, there is nothing to base a prediction on
+WANTED_INSIDE = 0.95
 # The middle of the falls first tested. Fixed, so later changes cannot move a fall across it.
 TEST_FROM = datetime(2025, 2, 20, tzinfo=timezone.utc)
 
 
 @dataclass(frozen=True)
 class Case:
-    """One prediction of a fall that has happened. Hours count from the orbit used."""
+    """One prediction of a fall that has happened. Hours count from the moment of prediction.
+
+    A fall the model called "not due" has an infinite estimate, so it counts as a miss.
+    """
     norad: int
     fell_at: datetime
+    lead_days: float
     actual_h: float
     nominal_h: float
     low_h: float
@@ -72,23 +81,25 @@ def final_falls(messages: list[dict[str, str]]) -> dict[int, datetime]:
             if m["DECAY_EPOCH"] and m["WINDOW"] and float(m["WINDOW"]) <= PRECISE_MINUTES}
 
 
-def pick_orbits(orbits: list[Orbit], fell_at: datetime) -> list[Orbit]:
-    picked = []
-    for lead, tolerance in LEAD_DAYS.items():
-        def off(o: Orbit) -> float:
-            return abs((fell_at - o.epoch) / timedelta(days=1) - lead)
-        best = min(orbits, key=off, default=None)
-        if best and off(best) <= tolerance:
-            picked.append(best)
-    return picked
+def known_by(orbits: list[Orbit], when: datetime) -> list[Orbit]:
+    """The orbits published by then, oldest first; none if even the newest is out of date."""
+    known = sorted((o for o in orbits if o.published and o.published <= when and o.epoch <= when), key=lambda o: o.epoch)
+    return known if known and when - known[-1].epoch <= OLDEST_ORBIT else []
 
 
-def guess(orbit: Orbit, fell_at: datetime, weather: SpaceWeather, sigma: float) -> Case | None:
-    falls = simulate(orbit, density_table(orbit.inc, orbit.epoch, weather), sigma=sigma)
+def guess(known: list[Orbit], made: datetime, fell_at: datetime, lead_days: float, weather: SpaceWeather,
+          sigma: float) -> Case | str:
+    """The prediction the live site would have made at that moment, or why it would have made none."""
+    *earlier, orbit = known
+    age_h = (made - orbit.epoch) / timedelta(hours=1)
+    falls = simulate(orbit, density_table(orbit.inc, orbit.epoch, weather), sigma=sigma, after_h=age_h, earlier=earlier)
+    actual_h = (fell_at - made) / timedelta(hours=1)
+    if isinstance(falls, NotDue):
+        return Case(orbit.norad, fell_at, lead_days, actual_h, math.inf, math.inf, math.inf)
     if isinstance(falls, Skipped):
-        return None
-    return Case(orbit.norad, fell_at, (fell_at - orbit.epoch) / timedelta(hours=1),
-                falls.nominal.hours, falls.low_h, falls.high_h)
+        return falls.reason
+    return Case(orbit.norad, fell_at, lead_days, actual_h,
+                falls.nominal.hours - age_h, falls.low_h - age_h, falls.high_h - age_h)
 
 
 def split(cases: list[Case]) -> tuple[list[Case], list[Case]]:
@@ -97,9 +108,9 @@ def split(cases: list[Case]) -> tuple[list[Case], list[Case]]:
 
 
 def choose_sigma(cases_for: Callable[[float], list[Case]]) -> float:
-    """The smallest spread, from the current one up, that puts nine in ten falls inside the window."""
-    for step in range(43):
-        sigma = SIGMA + step * 0.01
+    """The smallest spread that puts 95 in 100 falls inside the window."""
+    for step in range(31):
+        sigma = 0.10 + step * 0.01
         if score(cases_for(sigma)).inside_window >= WANTED_INSIDE:
             return sigma
     raise ValueError("no reasonable spread covers enough of the past falls")
@@ -132,7 +143,8 @@ class SpaceTrack:
         return file.read_text()
 
 
-def _past_falls(track: SpaceTrack, since: date, most: int) -> list[tuple[Orbit, datetime]]:
+def _past_falls(track: SpaceTrack, since: date, most: int) -> list[tuple[list[Orbit], datetime]]:
+    """Each fall's orbits and its time."""
     bodies = csv.DictReader(io.StringIO(track.get(
         f"bodies-{since}", f"class/satcat/OBJECT_TYPE/ROCKET%20BODY/DECAY/%3E{since}/CURRENT/Y/orderby/DECAY")))
     ids = {int(r["NORAD_CAT_ID"]) for r in bodies}
@@ -140,7 +152,7 @@ def _past_falls(track: SpaceTrack, since: date, most: int) -> list[tuple[Orbit, 
         f"messages-{since}", f"class/tip/DECAY_EPOCH/%3E{since}/orderby/MSG_EPOCH")))
     falls = {n: t for n, t in final_falls(list(messages)).items() if n in ids}
     newest = sorted(falls, key=falls.get, reverse=True)[:most]
-    pairs = []
+    found = []
     for i in range(0, len(newest), TOGETHER):  # neighbours in time share a request
         group = newest[i:i + TOGETHER]
         first = (min(falls[n] for n in group) - timedelta(days=13)).date()
@@ -148,9 +160,8 @@ def _past_falls(track: SpaceTrack, since: date, most: int) -> list[tuple[Orbit, 
         text = track.get(f"orbits-{since}-{group[0]}-{len(group)}",
                          f"class/gp_history/NORAD_CAT_ID/{','.join(map(str, group))}/EPOCH/{first}--{last}/orderby/EPOCH")
         orbits = parse_orbits(text) if text.strip() else []
-        for n in group:
-            pairs += [(o, falls[n]) for o in pick_orbits([o for o in orbits if o.norad == n and o.epoch < falls[n]], falls[n])]
-    return pairs
+        found += [([o for o in orbits if o.norad == n], falls[n]) for n in group]
+    return found
 
 
 def _weather_file() -> str:
@@ -161,32 +172,53 @@ def _weather_file() -> str:
     return file.read_text()
 
 
+def _try_all(job: tuple[list[Orbit], datetime, str, float]) -> list[Case | str]:
+    """One fall, predicted from each lead time."""
+    orbits, fell_at, weather, sigma = job
+    results = []
+    for lead in LEAD_DAYS:
+        made = fell_at - timedelta(days=lead)
+        known = known_by(orbits, made)
+        results.append(guess(known, made, fell_at, lead, weather_known_before(weather, known[-1].epoch), sigma)
+                       if known else "no recent orbit")
+    return results
+
+
+def report(name: str, cases: list[Case]) -> None:
+    print(f"{name}: {score(cases)}, {len({c.norad for c in cases})} rocket bodies, "
+          f"{sum(math.isinf(c.nominal_h) for c in cases)} called not due")
+    for lead in LEAD_DAYS:
+        if group := [c for c in cases if c.lead_days == lead]:
+            print(f"  {lead} days before: {score(group)}")
+
+
 def main() -> None:
-    parser = argparse.ArgumentParser()
+    parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--since", type=date.fromisoformat, default=date(2024, 1, 1))
     parser.add_argument("--most", type=int, default=250, help="most objects to download")
+    parser.add_argument("--judge", action="store_true", help="also score the newer falls; only once the model is settled")
     args = parser.parse_args()
 
     track = SpaceTrack(os.environ["SPACETRACK_USER"], os.environ["SPACETRACK_PASSWORD"])
-    pairs = _past_falls(track, args.since, args.most)
+    past = _past_falls(track, args.since, args.most)
     weather = _weather_file()
+    older = [p for p in past if p[1] < TEST_FROM]
 
-    def cases_for(sigma: float) -> list[Case]:
-        made = (guess(o, t, weather_known_before(weather, o.epoch), sigma) for o, t in pairs)
-        return [c for c in made if c]
+    with Pool() as pool:
+        def tried(falls, sigma: float) -> list[Case | str]:
+            jobs = [(orbits, fell_at, weather, sigma) for orbits, fell_at in falls]
+            return [r for results in pool.map(_try_all, jobs, chunksize=2) for r in results]
 
-    now = cases_for(SIGMA)
-    older, newer = split(now)
-    sigma = choose_sigma(lambda s: split(cases_for(s))[0])
-    final = split(cases_for(sigma))[1]
-    print(f"{len({c.norad for c in now})} rocket bodies, {len(now)} predictions, {len(pairs) - len(now)} not simulated")
-    print(f"older half at spread {SIGMA:.2f}: {score(older)}")
-    print(f"newer half at spread {SIGMA:.2f}: {score(newer)}")
-    print(f"chosen spread {sigma:.2f}; newer half: {score(final)}, {len({c.norad for c in final})} rocket bodies")
-    for lead, tolerance in LEAD_DAYS.items():
-        group = [c for c in final if abs(c.actual_h / 24 - lead) <= tolerance]
-        if group:
-            print(f"  about {lead} days before: {score(group)}")
+        def cases_for(sigma: float) -> list[Case]:
+            return [c for c in tried(older, sigma) if isinstance(c, Case)]
+
+        print(f"smallest spread that holds 95% of the older falls: {choose_sigma(cases_for):.2f}; in use: {SIGMA:.2f}")
+        report("older falls", cases_for(SIGMA))
+        if args.judge:
+            results = tried([p for p in past if p[1] >= TEST_FROM], SIGMA)
+            report("newer falls", [c for c in results if isinstance(c, Case)])
+            reasons = (re.sub(r"[\d-]+", "N", r) for r in results if isinstance(r, str))
+            print("  not predicted:", dict(Counter(reasons)))
 
 
 if __name__ == "__main__":

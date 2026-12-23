@@ -183,7 +183,7 @@ test("the calculation lists the runs and each airspace's share", async ({ page }
 test("How it works covers method, accuracy, sources and licences", async ({ page }) => {
   await enter(page);
   await page.getByRole("button", { name: "How it works" }).click();
-  for (const text of ["4,000", "Accuracy", "74 rocket bodies", "98% of 172 predictions", "Space-Track", "CelesTrak", "VAT-Spy", "CC BY-SA 4.0", "not an official source", "NRLMSIS", "SIL Open Font License"])
+  for (const text of ["4,000", "Accuracy", "90 rocket bodies", "94% of 312 predictions", "80 km", "6 hours to 10 days", "Space-Track", "CelesTrak", "VAT-Spy", "CC BY-SA 4.0", "not an official source", "NRLMSIS", "SIL Open Font License"])
     await expect(page.locator("#right")).toContainText(text);
 });
 
