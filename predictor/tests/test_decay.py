@@ -115,3 +115,17 @@ def test_path_is_heaviest_near_the_middle():
     w = np.array([p.weight for p in path])
     third = len(w) // 3
     assert w[third:2 * third].sum() > w[:third].sum() and w[third:2 * third].sum() > w[-third:].sum()
+
+
+def test_track_can_be_made_to_end_at_a_known_time():
+    track = nominal_track(SL3, TABLE, ends_at_h=100.0)
+    assert track[-1].hours == pytest.approx(100) and abs(track[-1].alt_km - 80) < 1
+    place = min(possible_path(SL3, TABLE, FALLS), key=lambda p: abs(p.hours - 100))
+    assert apart(track[-1].lon, track[-1].lat, place.lon, place.lat) < 3
+
+
+def test_stretched_orbit_is_skipped():
+    """The model assumes a near-circular orbit, and past falls show it fails on stretched ones."""
+    got = simulate(replace(SL3, ecc=0.0101), TABLE)
+    assert isinstance(got, Skipped) and "stretched" in got.reason
+    assert not isinstance(simulate(replace(SL3, ecc=0.0099), TABLE), Skipped)

@@ -31,13 +31,12 @@ function Teletype({ text, still }: { text: string; still: boolean }) {
 }
 
 function Model() {
-  if (!HINDCAST) return <p>Not calculated yet. The model will be run on this fall using only what was known that morning.</p>;
   const { spain, france } = HINDCAST;
   const top = Math.max(spain, france);
   return (
     <>
       <PixelText text={oneDecimalPct(top)} level={levelOf(top)} />
-      <p>Chance it falls there: Spain {oneDecimalPct(spain)}, France {oneDecimalPct(france)}. Its full OPEN or CLOSE call arrives when flight data is added.</p>
+      <p>Run on the last orbit published before 08:00 UTC that day. Chance it falls there: Spain {oneDecimalPct(spain)}, France {oneDecimalPct(france)}. Its full OPEN or CLOSE call arrives when flight data is added.</p>
     </>
   );
 }
@@ -62,7 +61,7 @@ export function Demo({ step, call, still, onStep, onCall, onExit }: Props) {
       <Teletype key={step} text={s.text} still={still} />
       {s.sources.length > 0 && (
         <p className="src">
-          Source: {s.sources.map(({ label, url }, i) => <span key={url}>{i > 0 && ", "}<a href={url} target="_blank" rel="noopener">{label}</a></span>)}. Path redrawn approximately.
+          Source: {s.sources.map(({ label, url }, i) => <span key={url}>{i > 0 && ", "}<a href={url} target="_blank" rel="noopener">{label}</a></span>)}. Path drawn from the stage&rsquo;s real orbit (Space-Track.org).
         </p>
       )}
       <div className={`row ${s.kind === "choice" ? "choice" : ""}`}>

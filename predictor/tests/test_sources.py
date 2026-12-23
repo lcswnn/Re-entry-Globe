@@ -1,12 +1,12 @@
 import gzip
 import threading
-from datetime import date, timezone
+from datetime import date, datetime, timezone
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
 import pytest
 from conftest import fixture_text
 
-from reentry.sources import SourceError, fetch, parse_catalog, parse_orbits, parse_space_weather
+from reentry.sources import SourceError, fetch, parse_catalog, parse_orbits, parse_space_weather, weather_known_before
 
 DECAYING = fixture_text("decaying.csv")
 SW = fixture_text("sw.csv")
@@ -117,3 +117,8 @@ def test_missing_day_uses_latest_earlier_one():
 def test_no_usable_space_weather_is_an_error():
     with pytest.raises(SourceError):
         parse_space_weather(SW, date(2020, 1, 1))
+
+
+def test_weather_known_before_a_moment_uses_no_hindsight():
+    sw = weather_known_before(SW, datetime(2026, 12, 22, 9, tzinfo=timezone.utc))
+    assert (sw.f107, sw.f107a, sw.ap) == (84.4, 109.0, 6)  # the 21st: its own flux, and the 81 days up to it

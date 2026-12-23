@@ -131,6 +131,17 @@ def parse_catalog(text: str) -> dict[int, CatalogEntry]:
     return entries
 
 
+def weather_known_before(text: str, when: datetime) -> SpaceWeather:
+    """For past events: the day before's values, and the average of the 81 days up to it."""
+    rows = [r for r in _rows(text, "DATE", "F10.7_OBS", "F10.7_OBS_LAST81", "AP_AVG")
+            if r["DATE"] < when.date().isoformat() and r["F10.7_OBS"] and r["F10.7_OBS_LAST81"]]
+    if not rows:
+        raise SourceError(f"no space weather before {when:%Y-%m-%d}")
+    r = max(rows, key=lambda r: r["DATE"])
+    return SpaceWeather(_number(r["F10.7_OBS"]), _number(r["F10.7_OBS_LAST81"]),
+                        _number(r["AP_AVG"]) if r["AP_AVG"] else QUIET_AP)
+
+
 def parse_space_weather(text: str, day: date) -> SpaceWeather:
     """Values for the day, or for the latest earlier day that has them."""
     rows = [r for r in _rows(text, "DATE", "F10.7_OBS", "F10.7_OBS_CENTER81", "AP_AVG")

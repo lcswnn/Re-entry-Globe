@@ -1,14 +1,17 @@
 // The fall of the Long March 5B core stage, 4 November 2022, told from published sources.
-import type { Body } from "@/globe/body";
+import { type Body, follow } from "@/globe/body";
 import type { Mode, View } from "@/globe/Globe";
-import type { LonLat } from "@/globe/orbit";
+import type { Fall } from "@/lib/types";
+import hindcast from "./hindcast.json";
+
+type Track = Fall["track"];
 
 export interface Source { label: string; url: string }
 export interface Step {
   title: string;
   text: string;
   sources: Source[];
-  minute: number; // after 09:00 UTC, when the redrawn path crosses Spain
+  minute: number; // after 09:00 UTC, when its path crosses Spain
   view: [mode: Exclude<Mode, "home">, view: View];
   kind: "story" | "choice" | "reveal";
 }
@@ -27,26 +30,15 @@ export const STEPS: Step[] = [
   { kind: "reveal", title: "What happened", minute: 61, view: ["ground", { az: 0.4, el: 0.7, dist: 1.3 }], text: "THE STAGE CAME DOWN OVER THE SOUTH-CENTRAL PACIFIC AT 10:01 UTC. THAT WAS 11:01 IN SPAIN, ABOUT 43 MINUTES AFTER IT REOPENED. THE CLOSURES DELAYED 645 AIRCRAFT BY AN AVERAGE OF 29 MINUTES.", sources: [SPACENEWS, AEROTIME, PAPER] },
 ];
 
-// An approximate path until the real orbit replaces it: 41.5° orbit, over Spain about 09:00 UTC,
-// down in the Pacific at 10:01 UTC.
-const RAD = Math.PI / 180;
 const START = Date.UTC(2022, 10, 4, 9);
-const INC = 41.5 * RAD;
-const LAP_MIN = 88.5;
 export const demoTime = (minute: number) => START + minute * 60_000;
 export const DEMO_LANDS = demoTime(61);
-const END_ANGLE = 339.5 * RAD;
-const along = (u: number) => Math.atan2(Math.cos(INC) * Math.sin(u), Math.cos(u)) / RAD;
 
+/** The stage's real orbit, with its fall set to the reported time. */
 export const demoBody: Body = {
   id: "demo",
   name: "Long March 5B core stage",
   shape: "stage",
   landsAt: DEMO_LANDS,
-  at(ms): LonLat {
-    const dt = (ms - DEMO_LANDS) / 60_000;
-    const u = END_ANGLE + (dt / LAP_MIN) * 2 * Math.PI;
-    const lon = -121 + along(u) - along(END_ANGLE) - dt * 0.2507; // the Earth turns beneath it
-    return [((((lon + 180) % 360) + 360) % 360) - 180, Math.asin(Math.sin(INC) * Math.sin(u)) / RAD];
-  },
+  at: follow(hindcast.track as Track),
 };

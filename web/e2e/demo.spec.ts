@@ -14,6 +14,8 @@ for (const call of ["OPEN", "CLOSE"]) {
     const said = (label: string) => demo(page).locator(".verdicts > div", { hasText: label });
     await expect(said("You said").getByRole("img", { name: call })).toBeVisible();
     await expect(said("Spain and France").getByRole("img", { name: "CLOSE" })).toBeVisible();
+    await expect(said("The model").getByRole("img", { name: "2.0%" })).toBeVisible();
+    await expect(said("The model")).toContainText("Spain 2.0%, France 0.5%. Its full OPEN or CLOSE call arrives when flight data is added.");
     await expect(demo(page).locator(".tele")).toContainText("10:01 UTC", { timeout: 15_000 });
     await demo(page).getByRole("button", { name: "Finish" }).click();
     await expect(demo(page)).toBeHidden();

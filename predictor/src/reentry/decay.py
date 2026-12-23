@@ -22,6 +22,7 @@ MU = 398600.4418  # km3/s2
 EARTH_RADIUS = 6378.137  # km
 J2 = 1.08263e-3
 END_KM = 80.0  # the fall counts as re-entry here
+MOST_ECCENTRIC = 0.01  # past falls show the circular-orbit assumption fails beyond this
 LONGEST_DAYS = 40
 SIGMA = 0.18  # spread of the drag factor between runs
 HEIGHT_STEP_KM = 0.05
@@ -129,6 +130,8 @@ def _problem(orbit: Orbit) -> str | None:
     height = _start_radius(orbit) - EARTH_RADIUS
     if not END_KM < height <= HIGHEST_KM:
         return f"height of {height:.0f} km is outside the model"
+    if not orbit.ecc <= MOST_ECCENTRIC:
+        return "orbit is still too stretched for this model"
     if not (math.isfinite(orbit.ndot) and orbit.ndot > 0):
         return "orbit is not shrinking"
     return None
@@ -162,9 +165,15 @@ def possible_path(orbit: Orbit, table: DensityTable, falls: Falls) -> list[PathP
     return [PathPoint(*map(float, p)) for p in zip(hours, lon, lat, weight)]
 
 
-def nominal_track(orbit: Orbit, table: DensityTable) -> list[TrackPoint]:
-    """The most likely fall: a point every 2 minutes, then the end."""
-    d = _descend(orbit, table, _measured_drag(orbit, table))
+def nominal_track(orbit: Orbit, table: DensityTable, ends_at_h: float | None = None) -> list[TrackPoint]:
+    """The most likely fall: a point every 2 minutes, then the end.
+
+    For a past fall, ends_at_h gives the true time, and the drag is set to match it.
+    """
+    drag = _measured_drag(orbit, table)
+    d = _descend(orbit, table, drag)
+    if ends_at_h is not None:
+        d = _descend(orbit, table, drag * d.seconds[-1] / (ends_at_h * 3600))
     seconds = np.append(np.arange(0, d.seconds[-1] - 1e-6, 120), d.seconds[-1])
     turned, drifted, height = (np.interp(seconds, d.seconds, y) for y in (d.turned, d.drifted, d.height))
     lon, lat = _place(orbit, seconds, turned, drifted)

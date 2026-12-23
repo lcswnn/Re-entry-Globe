@@ -21,7 +21,7 @@ export interface Glow { lon: number; lat: number; weight: number } // weight: 1 
 export interface Scene { dots: Dot[]; ribbon: Glow[]; lit: { id: string; level: Level }[]; pulse: LonLat | null }
 
 /** Reads a place off time-ordered [time, lon, lat] rows, staying at either end beyond them. */
-function follow(rows: [string, number, number, number][]) {
+export function follow(rows: [string, number, number, number][]) {
   const times = rows.map((r) => Date.parse(r[0]));
   return (ms: number): LonLat => {
     const i = times.findIndex((t) => t > ms);

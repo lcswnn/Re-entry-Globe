@@ -16,5 +16,5 @@ test("the drawn path passes Spain at 09:00 UTC and ends in the Pacific", () => {
   expect(lon).toBeGreaterThan(-10); expect(lon).toBeLessThan(5);
   expect(lat).toBeGreaterThan(36); expect(lat).toBeLessThan(44);
   const [x, y] = demoBody.at(demoTime(61));
-  expect(x).toBeCloseTo(-121, 5); expect(y).toBeCloseTo(-13.4, 0);
+  expect(x).toBeCloseTo(-122.46, 2); expect(y).toBeCloseTo(-9.47, 2); // the real orbit, not the draft's sketch
 });

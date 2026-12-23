@@ -20,7 +20,7 @@ from pathlib import Path
 
 from .atmosphere import density_table
 from .decay import SIGMA, Skipped, simulate
-from .sources import WEATHER_URL, Orbit, SourceError, SpaceWeather, fetch, parse_orbits, parse_space_weather
+from .sources import WEATHER_URL, Orbit, SourceError, SpaceWeather, fetch, parse_orbits, weather_known_before
 
 CACHE = Path(__file__).parents[2] / "cache"  # ignored by git
 SITE = "https://www.space-track.org"
@@ -29,6 +29,8 @@ TOGETHER = 10  # objects per request for orbits
 PRECISE_MINUTES = 15  # a final fall time must be known at least this well
 LEAD_DAYS = {10: 2.0, 3: 0.75, 1: 0.4}  # days before the fall, and how far off an orbit may be
 WANTED_INSIDE = 0.90
+# The middle of the falls first tested. Fixed, so later changes cannot move a fall across it.
+TEST_FROM = datetime(2025, 2, 20, tzinfo=timezone.utc)
 
 
 @dataclass(frozen=True)
@@ -90,11 +92,8 @@ def guess(orbit: Orbit, fell_at: datetime, weather: SpaceWeather, sigma: float) 
 
 
 def split(cases: list[Case]) -> tuple[list[Case], list[Case]]:
-    """Older and newer halves by fall date, never dividing one object between them."""
-    fell = {c.norad: c.fell_at for c in cases}
-    order = sorted(fell, key=fell.get)
-    older = set(order[:len(order) // 2])
-    return [c for c in cases if c.norad in older], [c for c in cases if c.norad not in older]
+    """Falls before TEST_FROM, for making choices, and falls after it, for judging them."""
+    return [c for c in cases if c.fell_at < TEST_FROM], [c for c in cases if c.fell_at >= TEST_FROM]
 
 
 def choose_sigma(cases_for: Callable[[float], list[Case]]) -> float:
@@ -173,18 +172,17 @@ def main() -> None:
     weather = _weather_file()
 
     def cases_for(sigma: float) -> list[Case]:
-        made = (guess(o, t, parse_space_weather(weather, o.epoch.date()), sigma) for o, t in pairs)
+        made = (guess(o, t, weather_known_before(weather, o.epoch), sigma) for o, t in pairs)
         return [c for c in made if c]
 
     now = cases_for(SIGMA)
     older, newer = split(now)
-    older_ids = {c.norad for c in older}
-    sigma = choose_sigma(lambda s: [c for c in cases_for(s) if c.norad in older_ids])
-    final = [c for c in cases_for(sigma) if c.norad not in older_ids]
+    sigma = choose_sigma(lambda s: split(cases_for(s))[0])
+    final = split(cases_for(sigma))[1]
     print(f"{len({c.norad for c in now})} rocket bodies, {len(now)} predictions, {len(pairs) - len(now)} not simulated")
     print(f"older half at spread {SIGMA:.2f}: {score(older)}")
     print(f"newer half at spread {SIGMA:.2f}: {score(newer)}")
-    print(f"chosen spread {sigma:.2f}; newer half: {score(final)}")
+    print(f"chosen spread {sigma:.2f}; newer half: {score(final)}, {len({c.norad for c in final})} rocket bodies")
     for lead, tolerance in LEAD_DAYS.items():
         group = [c for c in final if abs(c.actual_h / 24 - lead) <= tolerance]
         if group:

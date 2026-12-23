@@ -4,7 +4,7 @@ from datetime import datetime, timedelta, timezone
 import pytest
 from conftest import fixture_text
 
-from reentry.backtest import Case, Score, choose_sigma, final_falls, guess, pick_orbits, score, split
+from reentry.backtest import TEST_FROM, Case, Score, choose_sigma, final_falls, guess, pick_orbits, score, split
 from reentry.sources import SpaceWeather, parse_orbits
 
 SL3 = next(o for o in parse_orbits(fixture_text("decaying.csv")) if o.norad == 5118)
@@ -54,10 +54,9 @@ def test_guess_uses_only_the_orbit_given():
     assert (c.norad, c.actual_h) == (5118, 125) and 112 < c.nominal_h < 152 and c.low_h < c.nominal_h < c.high_h
 
 
-def test_split_keeps_each_object_in_one_half_and_tests_on_the_newer():
-    cases = [case(h, norad=n) for n, hs in {1: (10, 11), 2: (20, 21), 3: (30, 31), 4: (40, 41)}.items() for h in hs]
-    older, newer = split(cases)
-    assert {c.norad for c in older} == {1, 2} and {c.norad for c in newer} == {3, 4}
+def test_split_is_by_a_fixed_date():
+    before, after = (replace(case(100), fell_at=TEST_FROM + timedelta(seconds=s)) for s in (-1, 0))
+    assert split([after, before]) == ([before], [after])
 
 
 def test_sigma_is_raised_until_nine_in_ten_are_inside():

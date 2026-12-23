@@ -41,15 +41,12 @@ export function HowItWorks() {
       <p>Every few hours, the model reads each object&rsquo;s latest public orbit and how fast it is sinking. It works out the drag, then simulates {RUNS.toLocaleString("en-GB")} falls through a model of the upper atmosphere (NRLMSIS 2.1) driven by the Sun&rsquo;s activity.</p>
       <p>95% of the simulated falls land inside the margin shown. Every prediction is saved and never edited.</p>
       <h2>Accuracy</h2>
-      {BACKTEST ? (
-        <p>Tested on {BACKTEST.objects} rocket bodies that have already fallen, using only orbits from before each fall. The true time was inside the stated margin in {Math.round(BACKTEST.insideWindow * 100)}% of {BACKTEST.predictions} predictions. The typical error was {Math.round(BACKTEST.medianErrorPct)}% of the time left.</p>
-      ) : (
-        <p>The model has not been checked against past falls yet. Treat its margins as provisional.</p>
-      )}
+      <p>Checked on {BACKTEST.objects} rocket bodies that had already fallen, using only what was known before each fall. The true time was inside the stated window in {Math.round(BACKTEST.insideWindow * 100)}% of {BACKTEST.predictions} predictions. The typical error was {Math.round(BACKTEST.medianErrorPct)}% of the time left.</p>
+      <p>Large satellites have not been checked this way, and neither have the places or airspace chances.</p>
       <h2>What is tracked</h2>
-      <p>Rocket stages, and satellites with a radar size of at least 5 m². Starlinks are designed to burn up, so they have their own button. Objects whose size is not published can be missed.</p>
+      <p>Rocket stages, and satellites with a radar size of at least 5 m². Starlinks are designed to burn up, so they have their own button. Satellites whose size is not published can be missed. Objects in stretched orbits are left out until the orbit rounds out, because the model does badly on them.</p>
       <h2>Sources</h2>
-      <p>Orbits, catalogue and solar activity: <Out to="https://celestrak.org">CelesTrak</Out>.</p>
+      <p>Orbits, catalogue and solar activity: <Out to="https://celestrak.org">CelesTrak</Out>. Past orbits, for the accuracy check and the demo: <Out to="https://www.space-track.org">Space-Track</Out>.</p>
       <p>Airspace boundaries: adapted from the <Out to="https://github.com/vatsimnetwork/vatspy-data-project">VAT-Spy Data Project</Out>, <Out to="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</Out>. Flight-simulation volunteers made them. They are not an official source.</p>
       <p>Country outlines: <Out to="https://www.naturalearthdata.com">Natural Earth</Out>, public domain.</p>
       <p>Lettering: <Out to="/fonts/routed-gothic-LICENSE.md">Routed Gothic</Out>, <Out to="/fonts/josefin-sans-LICENSE.txt">Josefin Sans</Out> and <Out to="/fonts/overpass-LICENSE.txt">Overpass</Out>, under the SIL Open Font License.</p>
