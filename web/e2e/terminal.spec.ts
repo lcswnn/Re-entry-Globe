@@ -1,0 +1,155 @@
+import { expect, test } from "@playwright/test";
+import { card, enter, feedOf, iss, noSideways, pick, serve, usual } from "./helpers";
+
+test("loading fills 12 sections, then offers POWER ON", async ({ page }) => {
+  await serve(page);
+  await page.goto("/");
+  const bar = page.getByRole("progressbar");
+  await expect(bar.locator("i")).toHaveCount(12);
+  await expect(bar.locator("i.lit").nth(3)).toBeAttached();
+  await page.getByRole("button", { name: "POWER ON" }).click();
+  await expect(page.getByRole("button", { name: "Sound: on" })).toBeVisible();
+});
+
+test("entering without sound leaves sound off", async ({ page }) => {
+  await enter(page);
+  await expect(page.getByRole("button", { name: "Sound: off" })).toBeVisible();
+});
+
+test("a link opens its object directly, with sound off", async ({ page }) => {
+  await serve(page);
+  await page.goto("/#5118");
+  await expect(card(page).getByRole("heading", { name: "SL-3 R/B" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Sound: off" })).toBeVisible();
+});
+
+test("a link to an unknown object still opens the terminal", async ({ page }) => {
+  await serve(page);
+  await page.goto("/#999");
+  await expect(page.getByRole("button", { name: "POWER ON" })).toBeVisible();
+});
+
+test("the card states chance, level, time, margin and the label", async ({ page }) => {
+  await enter(page);
+  await pick(page, "SL-3 R/B");
+  const c = card(page);
+  await expect(c.getByRole("img", { name: "9.5%" })).toBeVisible();
+  for (const text of ["San Francisco Oceanic", "5% or more", "Estimated re-entry", "± 2 hours", "Educational estimate. Not aviation advice."])
+    await expect(c).toContainText(text);
+  await expect(c).toContainText(/Mass\s*Unknown/);
+  await expect(c).not.toContainText(/OPEN|CLOSE|ETA|landing time/);
+});
+
+test("too early to say where: no percentage and no place", async ({ page }) => {
+  await enter(page);
+  await pick(page, "PEGASUS R/B");
+  const c = card(page);
+  await expect(c).toContainText("Too early to say where");
+  await expect(c).toContainText(/Size\s*Unknown/);
+  await expect(c).not.toContainText("%");
+  await expect(c).not.toContainText("°");
+  await expect(page.locator("#labels .pulse")).toBeHidden();
+});
+
+test("Starlinks are behind their button, and the station is not falling", async ({ page }) => {
+  await enter(page);
+  await expect(page.getByRole("list").getByText("STARLINK-1043")).toHaveCount(0);
+  await page.getByRole("button", { name: "Show objects designed to burn up" }).click();
+  await expect(page.getByRole("list").getByText("STARLINK-1043")).toBeVisible();
+  await pick(page, "ISS (ZARYA)");
+  await expect(card(page)).toContainText("Not falling");
+});
+
+test("the filters choose what is listed", async ({ page }) => {
+  await enter(page);
+  await page.getByRole("button", { name: "Rockets" }).click();
+  await expect(page.getByRole("list").getByRole("button")).toHaveCount(2);
+  await page.getByRole("button", { name: "Satellites" }).click();
+  await expect(page.getByRole("list").getByRole("button")).toHaveCount(1);
+});
+
+test("nothing due to fall points to the demo", async ({ page }) => {
+  await enter(page, feedOf([iss()]));
+  await expect(page.getByText("Nothing is due to fall in the next 30 days. Play the demo to see how it works.")).toBeVisible();
+});
+
+test("the time dial needs an object first", async ({ page }) => {
+  await enter(page);
+  const dial = page.getByRole("slider", { name: "Move through time" });
+  const box = (await dial.boundingBox())!;
+  await page.mouse.move(box.x + 6, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 5 });
+  await page.mouse.up();
+  await expect(page.getByText("Pick an object first")).toBeVisible();
+  await expect(dial).toHaveValue("0");
+});
+
+test("the time dial ends on the pulse", async ({ page }) => {
+  await enter(page);
+  await pick(page, "SL-3 R/B");
+  const dial = page.getByRole("slider", { name: "Move through time" });
+  await expect(page.locator("output")).toContainText("Now");
+  await dial.focus();
+  await page.keyboard.press("End");
+  await expect(page.locator("output")).toContainText("Most likely moment");
+});
+
+test("the calculation lists the runs and each airspace's share", async ({ page }) => {
+  await enter(page);
+  await pick(page, "SL-3 R/B");
+  await page.getByRole("button", { name: "Show the calculation" }).click();
+  const right = page.locator("#right");
+  await expect(right).toContainText("4,000");
+  await expect(right.getByRole("row", { name: /Tahiti/ })).toContainText("2.1%");
+  await right.getByRole("button", { name: "Back" }).click();
+  await expect(right.getByRole("button", { name: "Play Demo" })).toBeVisible();
+});
+
+test("How it works covers method, accuracy, sources and licences", async ({ page }) => {
+  await enter(page);
+  await page.getByRole("button", { name: "How it works" }).click();
+  for (const text of ["4,000", "Accuracy", "CelesTrak", "VAT-Spy", "CC BY-SA 4.0", "not an official source", "NRLMSIS", "SIL Open Font License"])
+    await expect(page.locator("#right")).toContainText(text);
+});
+
+test("works by keyboard alone", async ({ page }) => {
+  await serve(page);
+  await page.goto("/");
+  await expect(page.getByRole("button", { name: "POWER ON" })).toBeFocused();
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Enter"); // enter without sound
+  const row = page.getByRole("list").getByRole("button", { name: "SL-3 R/B" });
+  for (let i = 0; i < 12 && !(await row.evaluate((e) => e === document.activeElement)); i++) await page.keyboard.press("Tab");
+  await page.keyboard.press("Enter");
+  await expect(card(page)).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(card(page)).toBeHidden();
+});
+
+test.describe("on a phone", () => {
+  for (const width of [360, 390]) {
+    test(`fits ${width} px and the panels slide in`, async ({ browser }) => {
+      const page = await browser.newPage({ viewport: { width, height: 780 }, hasTouch: true, isMobile: true });
+      await enter(page);
+      await noSideways(page);
+      expect((await page.locator("#top").boundingBox())!.height).toBeLessThan(45); // one line
+      await page.getByRole("button", { name: "Objects" }).tap();
+      await page.getByRole("list").getByRole("button", { name: "SL-3 R/B" }).tap();
+      await expect(card(page)).toBeInViewport();
+      await expect(page.locator("#left")).toBeHidden();
+      await noSideways(page);
+      await page.getByRole("button", { name: "Show the calculation" }).tap();
+      await expect(page.locator("#right")).toContainText("4,000");
+      await noSideways(page);
+      await page.close();
+    });
+  }
+});
+
+test("reduced motion is respected from the start", async ({ browser }) => {
+  const page = await browser.newPage({ reducedMotion: "reduce" });
+  await enter(page, usual());
+  await expect(page.getByRole("button", { name: "Reduce motion: on" })).toBeVisible();
+  await page.close();
+});

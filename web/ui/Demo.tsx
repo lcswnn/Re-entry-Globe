@@ -1,0 +1,84 @@
+"use client";
+import { useEffect, useRef, useState } from "react";
+import { STEPS } from "@/demo/steps";
+import { HINDCAST } from "@/lib/results";
+import { levelOf, oneDecimalPct } from "@/lib/view";
+import { PixelText } from "./pixels";
+import * as snd from "./sound";
+
+export type Call = "OPEN" | "CLOSE";
+
+/** Text that types itself out. */
+function Teletype({ text, still }: { text: string; still: boolean }) {
+  const [shown, setShown] = useState(0);
+  useEffect(() => {
+    if (still) return;
+    let i = 0;
+    const timer = setInterval(() => {
+      i += 2;
+      setShown(i);
+      if (i % 4 === 0) snd.type();
+      if (i >= text.length) clearInterval(timer);
+    }, 34);
+    return () => clearInterval(timer);
+  }, [text, still]);
+  return (
+    <p className="tele">
+      <span className="hear">{text}</span>
+      <span aria-hidden="true">{still ? text : text.slice(0, shown)}</span>
+    </p>
+  );
+}
+
+function Model() {
+  if (!HINDCAST) return <p>Not calculated yet. The model will be run on this fall using only what was known that morning.</p>;
+  const { spain, france } = HINDCAST;
+  const top = Math.max(spain, france);
+  return (
+    <>
+      <PixelText text={oneDecimalPct(top)} level={levelOf(top)} />
+      <p>Chance it falls there: Spain {oneDecimalPct(spain)}, France {oneDecimalPct(france)}. Its full OPEN or CLOSE call arrives when flight data is added.</p>
+    </>
+  );
+}
+
+interface Props { step: number; call: Call | null; still: boolean; onStep: (step: number) => void; onCall: (call: Call) => void; onExit: () => void }
+
+export function Demo({ step, call, still, onStep, onCall, onExit }: Props) {
+  const s = STEPS[step];
+  const title = useRef<HTMLHeadingElement>(null);
+  useEffect(() => title.current?.focus({ preventScroll: true }), [step]);
+  return (
+    <section id="demo" aria-label="Demo">
+      <button className="exit" onClick={onExit}>Exit demo</button>
+      <h2 tabIndex={-1} ref={title}>{s.title}</h2>
+      {s.kind === "reveal" && call && (
+        <div className="verdicts">
+          <div><p>You said</p><PixelText text={call} level={call === "CLOSE" ? 2 : 0} /></div>
+          <div><p>Spain and France</p><PixelText text="CLOSE" level={2} /></div>
+          <div><p>The model</p><Model /></div>
+        </div>
+      )}
+      <Teletype key={step} text={s.text} still={still} />
+      {s.sources.length > 0 && (
+        <p className="src">
+          Source: {s.sources.map(({ label, url }, i) => <span key={url}>{i > 0 && ", "}<a href={url} target="_blank" rel="noopener">{label}</a></span>)}. Path redrawn approximately.
+        </p>
+      )}
+      <div className={`row ${s.kind === "choice" ? "choice" : ""}`}>
+        {s.kind === "choice" ? (
+          <>
+            <button onClick={() => onCall("OPEN")}>OPEN</button>
+            <button onClick={() => onCall("CLOSE")}>CLOSE</button>
+          </>
+        ) : (
+          <>
+            {step > 0 && <button onClick={() => onStep(step - 1)}>Back</button>}
+            <button className="strong" onClick={() => (s.kind === "reveal" ? onExit() : onStep(step + 1))}>{s.kind === "reveal" ? "Finish" : "Next"}</button>
+          </>
+        )}
+        <span className="count">Step {step + 1} of {STEPS.length}</span>
+      </div>
+    </section>
+  );
+}

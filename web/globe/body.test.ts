@@ -1,0 +1,68 @@
+import { expect, test } from "vitest";
+import { NOW, item, iss } from "@/test/items";
+import type { Item } from "@/lib/types";
+import { bodyOf, dialEnd, scene } from "./body";
+import { apart, positionAt } from "./orbit";
+
+const now = NOW.getTime();
+const iso = (min: number) => new Date(now + min * 60000).toISOString();
+// Every 2 minutes from 10 minutes ago, moving east along the equator, down at +120 min.
+const track: [string, number, number, number][] = Array.from({ length: 66 }, (_, i) => [iso(i * 2 - 10), -100 + i * 2, 0, 150 - i]);
+const path: [string, number, number, number][] = Array.from({ length: 241 }, (_, i) => [iso(i), i / 4, 5, 1 / 241]);
+const falling = item({ inHours: 2, marginH: 2, fall: { track, path, lon: 30, lat: 0, chances: [{ id: "A", name: "A", p: 0.06 }, { id: "B", name: "B", p: 0.02 }, { id: "C", name: "C", p: 0.001 }] } });
+
+test("follows the saved track, and ends on the pulse", () => {
+  const b = bodyOf(falling, NOW);
+  expect(b.landsAt).toBe(now + 120 * 60000);
+  expect(apart(b.at(now), [-90, 0])).toBeLessThan(0.01);
+  expect(apart(b.at(now + 60000), [-89, 0])).toBeLessThan(0.01);
+  expect(apart(b.at(b.landsAt!), [30, 0])).toBeLessThan(0.01);
+  expect(apart(b.at(b.landsAt! + 3600_000), [30, 0])).toBeLessThan(0.01);
+});
+
+test("without a track it follows its orbit", () => {
+  const b = bodyOf(iss, NOW);
+  expect(b.landsAt).toBeNull();
+  expect(b.at(now + 5e6)).toEqual(positionAt(iss.orbit, new Date(now + 5e6)));
+});
+
+test("once the estimate has passed it is drawn still in orbit, until the window closes", () => {
+  const later = { ...falling } as Item;
+  const inside = bodyOf(later, new Date(now + 3 * 3600_000));
+  expect(inside.landsAt).toBeNull();
+  const after = bodyOf(later, new Date(now + 5 * 3600_000));
+  expect(apart(after.at(now + 5 * 3600_000), [30, 0])).toBeLessThan(0.01);
+});
+
+test("the dial runs to the most likely moment, or one lap", () => {
+  expect(dialEnd(falling, NOW)).toBe(now + 120 * 60000);
+  expect((dialEnd(iss, NOW) - now) / 60000).toBeCloseTo(92.9, 0);
+  expect(dialEnd(falling, new Date(now + 3 * 3600_000))).toBe(now + 3 * 3600_000);
+});
+
+test("scene for an object that can be placed", () => {
+  const s = scene(falling, NOW);
+  expect(s.pulse).toEqual([30, 0]);
+  expect(s.lit).toEqual([{ id: "A", level: 2 }, { id: "B", level: 1 }]);
+  expect(s.ribbon.length).toBeGreaterThan(900); // minute points filled in
+  expect(Math.max(...s.ribbon.map((p) => p.weight))).toBe(1);
+  expect(s.dots.at(-1)!.height).toBeCloseTo(0, 5);
+  expect(s.dots[0].height).toBeGreaterThan(0.9);
+});
+
+test("moments already past are not part of the possible path", () => {
+  const s = scene(falling, new Date(now + 60 * 60000));
+  expect(s.ribbon[0].lon).toBeCloseTo(15, 0);
+});
+
+test("too early to say where: one lap, and no place at all", () => {
+  const s = scene(item({ marginH: 13, inHours: 30, fall: { lon: 1, lat: 2, chances: [{ id: "A", name: "A", p: 0.3 }] } }), NOW);
+  expect(s).toMatchObject({ pulse: null, lit: [], ribbon: [] });
+  expect(s.dots.length).toBeGreaterThan(100);
+  expect(s.dots.every((d) => d.height === 1)).toBe(true);
+});
+
+test("overdue with no known place shows nothing on the map", () => {
+  const s = scene(item({ marginH: 13, highInHours: -1 }), NOW);
+  expect(s).toEqual({ pulse: null, lit: [], ribbon: [], dots: [] });
+});

@@ -1,0 +1,57 @@
+import { type Page, expect } from "@playwright/test";
+import { positionAt } from "../globe/orbit";
+import type { Feed, Item, OrbitData } from "../lib/types";
+
+const HOUR = 3600_000;
+const iso = (ms: number) => new Date(ms).toISOString();
+const orbit = (over: Partial<OrbitData> = {}): OrbitData => ({
+  epoch: iso(Date.now() - 2 * HOUR), meanMotion: 16.3, ndot: 0.04, inc: 65, raan: 40, argp: 280, meanAnom: 80, ...over,
+});
+
+/** Falls in 6 hours, ± 2 hours, with a track and a possible path. */
+export function located(over: Partial<Item> = {}): Item {
+  const now = Date.now(), o = orbit(), lands = now + 6 * HOUR;
+  const row = (ms: number, last: number): [string, number, number, number] => [iso(ms), ...positionAt(o, new Date(ms)), last];
+  const track = Array.from({ length: 241 }, (_, i) => row(now - 2 * HOUR + i * 120_000, 150));
+  const path = Array.from({ length: 241 }, (_, i) => row(now + 4 * HOUR + i * 60_000, Math.exp(-(((i - 120) / 60) ** 2))));
+  const [lon, lat] = positionAt(o, new Date(lands));
+  return {
+    norad: 5118, name: "SL-3 R/B", kind: "stage", owner: "CIS", launched: "1971-04-07", rcs: 6.3096, orbit: o,
+    fall: {
+      nominalAt: iso(lands), lowAt: iso(now + 4 * HOUR), highAt: iso(now + 8 * HOUR), marginH: 2, lon, lat, madeAt: iso(now - HOUR),
+      chances: [{ id: "KZAK", name: "San Francisco Oceanic", p: 0.0953 }, { id: "NTTT", name: "Tahiti", p: 0.021 }, { id: "LECM", name: "Madrid", p: 0.004 }],
+      track, path,
+    }, ...over,
+  };
+}
+export function tooEarly(): Item {
+  const now = Date.now();
+  const base = located({ norad: 69793, name: "PEGASUS R/B", owner: "US", rcs: null });
+  return { ...base, fall: { ...base.fall!, nominalAt: iso(now + 120 * HOUR), lowAt: iso(now + 80 * HOUR), highAt: iso(now + 170 * HOUR), marginH: 45, track: [], path: [] } };
+}
+export function overdue(): Item {
+  const now = Date.now();
+  const base = located({ norad: 777, name: "LATE R/B" });
+  return { ...base, fall: { ...base.fall!, nominalAt: iso(now - 5 * HOUR), lowAt: iso(now - 8 * HOUR), highAt: iso(now - 2 * HOUR) } };
+}
+export const iss = (): Item => ({ norad: 25544, name: "ISS (ZARYA)", kind: "iss", owner: "ISS", launched: "1998-11-20", rcs: 399, fall: null, orbit: orbit({ meanMotion: 15.498, ndot: 0.0001, inc: 51.6 }) });
+export const starlink = (): Item => ({ norad: 44748, name: "STARLINK-1043", kind: "burns_up", owner: "US", launched: "2019-11-11", rcs: null, fall: null, orbit: orbit({ inc: 53 }) });
+
+export const feedOf = (items: Item[], hoursOld = 1): Feed => ({ items, updatedAt: iso(Date.now() - hoursOld * HOUR), stale: hoursOld > 6 });
+export const usual = () => feedOf([located(), tooEarly(), iss(), starlink()]);
+
+export async function serve(page: Page, feed: Feed | null = usual()) {
+  await page.route("**/api/objects", (r) => (feed ? r.fulfill({ json: feed }) : r.fulfill({ status: 503, json: { error: "down" } })));
+}
+
+/** Opens the terminal without sound, failing the test on any page error. */
+export async function enter(page: Page, feed?: Feed | null) {
+  page.on("pageerror", (e) => { throw e; });
+  await serve(page, feed);
+  await page.goto("/");
+  await page.getByRole("button", { name: "Enter without sound" }).click();
+}
+export const pick = (page: Page, name: string) => page.getByRole("list").getByRole("button", { name }).click();
+export const card = (page: Page) => page.getByRole("article");
+export const noSideways = async (page: Page) =>
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);

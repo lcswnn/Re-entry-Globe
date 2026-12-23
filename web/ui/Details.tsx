@@ -1,0 +1,60 @@
+// What the right bar shows in place of its tools.
+import { BACKTEST } from "@/lib/results";
+import type { Item } from "@/lib/types";
+import { LEVEL_WORDS, RUNS, levelOf, oneDecimalPct } from "@/lib/view";
+
+const LISTED = 8;
+
+export function Calculation({ item }: { item: Item }) {
+  const chances = item.fall?.chances ?? [];
+  const rest = chances.slice(LISTED).reduce((sum, c) => sum + c.p, 0);
+  const none = Math.max(0, 1 - chances.reduce((sum, c) => sum + c.p, 0));
+  return (
+    <>
+      <h2>Chance over each airspace</h2>
+      <p>The model simulated {RUNS.toLocaleString("en-GB")} falls of {item.name}, each with slightly different drag. An airspace&rsquo;s chance is the share that came down over it.</p>
+      <table>
+        <tbody>
+          {chances.slice(0, LISTED).map((c) => (
+            <tr key={c.id}><td>{c.name}</td><td>{oneDecimalPct(c.p)}{levelOf(c.p) === 1 ? ", watch" : ""}</td></tr>
+          ))}
+          {rest > 0 && <tr><td>{chances.length - LISTED} other airspaces</td><td>{oneDecimalPct(rest)}</td></tr>}
+          {none >= 0.001 && <tr><td>Outside every airspace</td><td>{oneDecimalPct(none)}</td></tr>}
+        </tbody>
+      </table>
+      <h2>What the levels mean</h2>
+      <p>{LEVEL_WORDS[0]}: white. {LEVEL_WORDS[1]}: amber, from 1%. {LEVEL_WORDS[2]}: red-orange, the level at which the UK considers closing airspace.</p>
+      <p>This is the chance of the object coming down there, not the chance of a plane being hit. An OPEN or CLOSE call needs flight data, which will be added later.</p>
+    </>
+  );
+}
+
+const Out = ({ to, children }: { to: string; children: React.ReactNode }) => <a href={to} target="_blank" rel="noopener">{children}</a>;
+
+export function HowItWorks() {
+  return (
+    <>
+      <h2>How it works</h2>
+      <p>Rocket stages and dead satellites lose height as they brush the upper atmosphere. The path is predictable. The moment they drop is not.</p>
+      <p>These objects cover nearly 8 km every second, so being 10 minutes off moves the spot by more than 4,000 km. That is why the site shows a glowing path as well as a pulse, and says &ldquo;too early to say where&rdquo; while the margin is over 12 hours.</p>
+      <h2>The method</h2>
+      <p>Every few hours, the model reads each object&rsquo;s latest public orbit and how fast it is sinking. It works out the drag, then simulates {RUNS.toLocaleString("en-GB")} falls through a model of the upper atmosphere (NRLMSIS 2.1) driven by the Sun&rsquo;s activity.</p>
+      <p>95% of the simulated falls land inside the margin shown. Every prediction is saved and never edited.</p>
+      <h2>Accuracy</h2>
+      {BACKTEST ? (
+        <p>Tested on {BACKTEST.objects} rocket bodies that have already fallen, using only orbits from before each fall. The true time was inside the stated margin in {Math.round(BACKTEST.insideWindow * 100)}% of {BACKTEST.predictions} predictions. The typical error was {Math.round(BACKTEST.medianErrorPct)}% of the time left.</p>
+      ) : (
+        <p>The model has not been checked against past falls yet. Treat its margins as provisional.</p>
+      )}
+      <h2>What is tracked</h2>
+      <p>Rocket stages, and satellites with a radar size of at least 5 m². Starlinks are designed to burn up, so they have their own button. Objects whose size is not published can be missed.</p>
+      <h2>Sources</h2>
+      <p>Orbits, catalogue and solar activity: <Out to="https://celestrak.org">CelesTrak</Out>.</p>
+      <p>Airspace boundaries: adapted from the <Out to="https://github.com/vatsimnetwork/vatspy-data-project">VAT-Spy Data Project</Out>, <Out to="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</Out>. Flight-simulation volunteers made them. They are not an official source.</p>
+      <p>Country outlines: <Out to="https://www.naturalearthdata.com">Natural Earth</Out>, public domain.</p>
+      <p>Lettering: <Out to="/fonts/routed-gothic-LICENSE.md">Routed Gothic</Out>, <Out to="/fonts/josefin-sans-LICENSE.txt">Josefin Sans</Out> and <Out to="/fonts/overpass-LICENSE.txt">Overpass</Out>, under the SIL Open Font License.</p>
+      <h2>Please note</h2>
+      <p>Educational estimate. Not aviation advice. This site has no link to any space or aviation agency.</p>
+    </>
+  );
+}

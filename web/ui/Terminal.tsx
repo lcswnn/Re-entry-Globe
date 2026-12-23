@@ -1,0 +1,400 @@
+"use client";
+// The whole terminal: loads the parts, holds what is selected, and keeps the globe and panels in step.
+import { useCallback, useEffect, useRef, useState } from "react";
+import { DEMO_LANDS, STEPS, demoBody, demoTime } from "@/demo/steps";
+import { Airspaces } from "@/globe/airspaces";
+import { bodyOf, dialEnd, dotted, scene } from "@/globe/body";
+import type { Globe } from "@/globe/Globe";
+import type { Feed, Item } from "@/lib/types";
+import { ago, span, stage } from "@/lib/view";
+import { Boot, SECTIONS } from "./Boot";
+import { type Call, Demo } from "./Demo";
+import { Calculation, HowItWorks } from "./Details";
+import { type Filter, LeftBar, isShown } from "./LeftBar";
+import { ObjectCard } from "./ObjectCard";
+import { OldScreen } from "./OldScreen";
+import { DIAL_MAX, RightBar } from "./RightBar";
+import * as snd from "./sound";
+
+const REFRESH_MS = 300_000;
+const RETRY_MS = 60_000;
+const STALE_MS = 6 * 3600_000;
+const DEMO_FLIGHT_MS = 2600;
+
+const isSmall = () => matchMedia("(max-width: 1000px)").matches;
+
+async function loadFeed(): Promise<Feed> {
+  const r = await fetch("/api/objects");
+  if (!r.ok) throw new Error(`the feed answered ${r.status}`);
+  return r.json();
+}
+
+/** An object past its window whose place was never worked out: nothing honest to draw. */
+const isPlaceless = (item: Item, now: Date) => stage(item, now) === "overdue" && !item.fall?.track.length;
+
+// Each digit sits in its own slot so the clock does not shuffle as it ticks.
+function Clock() {
+  const [time, setTime] = useState("");
+  useEffect(() => {
+    const tick = () => setTime(`${new Date().toISOString().slice(11, 19)} UTC`);
+    const timer = setInterval(tick, 1000);
+    return () => clearInterval(timer);
+  }, []);
+  return <p id="clock">{[...time].map((c, i) => (/\d/.test(c) ? <i key={i}>{c}</i> : c))}</p>;
+}
+
+export function Terminal() {
+  const [lit, setLit] = useState(0);
+  const [phase, setPhase] = useState<"loading" | "power" | "ready">("loading");
+  const [feed, setFeed] = useState<Feed | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [globe, setGlobe] = useState<Globe | null>(null);
+  const [airspaces, setAirspaces] = useState<Airspaces | null>(null);
+  const [now, setNow] = useState(() => new Date(0));
+  const [picked, setPicked] = useState<number | null>(null);
+  const [ground, setGround] = useState(false);
+  const [dial, setDial] = useState(0);
+  const [hint, setHint] = useState("");
+  const [filter, setFilter] = useState<Filter>("all");
+  const [showBurn, setShowBurn] = useState(false);
+  const [detail, setDetail] = useState<"calculation" | "how" | null>(null);
+  const [panel, setPanel] = useState<"left" | "right" | null>(null);
+  const [sound, setSoundOn] = useState(false);
+  const [still, setStill] = useState(false);
+  const [old, setOld] = useState(true);
+  const [step, setStep] = useState<number | null>(null);
+  const [call, setCall] = useState<Call | null>(null);
+
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const labels = useRef(new Map<string, HTMLElement>());
+  const pulseLabel = useRef<HTMLSpanElement>(null);
+  const leader = useRef<SVGPathElement>(null);
+  const frame = useRef<SVGRectElement>(null);
+  const card = useRef<HTMLElement>(null);
+  const hintTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const lastTick = useRef(0);
+  const demoFlight = useRef({ from: 0, to: 0, start: 0, at: demoTime(STEPS[0].minute) });
+
+  const items = feed?.items ?? [];
+  const selected = items.find((i) => i.norad === picked) ?? null;
+  const inDemo = step !== null;
+
+  const changeSound = useCallback((on: boolean) => {
+    snd.setSound(on);
+    setSoundOn(on);
+  }, []);
+
+  // ---------- selecting ----------
+  const select = useCallback((norad: number) => {
+    setPicked(norad);
+    setDial(0);
+    setGround(false);
+    setHint("");
+    setDetail(null);
+    setPanel(null);
+    snd.lock();
+  }, []);
+  const deselect = () => {
+    setPicked(null);
+    setDial(0);
+    setGround(false);
+    setDetail(null);
+  };
+
+  // ---------- demo ----------
+  const toStep = useCallback((next: number) => {
+    const f = demoFlight.current;
+    demoFlight.current = { from: f.at, to: demoTime(STEPS[next].minute), start: performance.now(), at: f.at };
+    setStep(next);
+  }, []);
+  const startDemo = useCallback(() => {
+    setPicked(null);
+    setDial(0);
+    setPanel(null);
+    setDetail(null);
+    setCall(null);
+    demoFlight.current.at = demoTime(STEPS[0].minute);
+    toStep(0);
+    snd.power();
+  }, [toStep]);
+  const exitDemo = () => { setStep(null); setCall(null); };
+
+  // ---------- loading: 12 real jobs, one per section ----------
+  useEffect(() => {
+    let stopped = false;
+    let made = null as Globe | null;
+    let loaded = null as Feed | null;
+    const hash = location.hash.slice(1);
+    const jobs: (() => unknown)[] = [
+      () => setStill(matchMedia("(prefers-reduced-motion: reduce)").matches),
+      () => Promise.all([document.fonts.load("16px Panel", "A1"), document.fonts.load("16px Poster")]),
+      async () => {
+        const { Globe } = await import("@/globe/Globe");
+        if (stopped) return;
+        // Browsers without 3D get the list and cards only.
+        try { made = new Globe(canvas.current!); } catch { made = null; }
+      },
+      () => made?.buildSphere(),
+      () => made?.buildGrid(),
+      () => made?.buildOutlines("coast"),
+      () => made?.buildOutlines("border"),
+      () => loadFeed().then((f) => { loaded = f; if (!stopped) setFeed(f); }, () => { if (!stopped) setFailed(true); }),
+      () => made && fetch("/airspaces.geojson").then((r) => r.json()).then((d) => { if (!stopped) setAirspaces(new Airspaces(d)); }, () => {}),
+      () => { made?.put(demoBody, demoTime(STEPS[0].minute)); made?.show("demo", false); },
+      () => { made?.resize(); made?.go("home"); },
+      () => { made?.frame(0, 0); },
+    ];
+    void (async () => {
+      for (let i = 0; i < SECTIONS; i++) {
+        // Hold each section briefly so the bar can be seen filling.
+        await Promise.all([new Promise((r) => setTimeout(r, hash ? 20 : 170)), jobs[i]()]);
+        if (stopped) return;
+        setLit(i + 1);
+      }
+      setNow(new Date());
+      setGlobe(made);
+      const linked = loaded?.items.find((i) => String(i.norad) === hash);
+      if (hash === "demo" || linked) {
+        setPhase("ready");
+        if (linked) select(linked.norad); else startDemo();
+        return;
+      }
+      await new Promise((r) => setTimeout(r, 350));
+      if (!stopped) setPhase("power");
+    })();
+    return () => { stopped = true; made?.dispose(); };
+  }, [select, startDemo]);
+
+  const running = phase !== "loading";
+
+  // Keep the data and the wording current. A failed refresh keeps the last good data.
+  useEffect(() => {
+    if (!running) return;
+    const tick = setInterval(() => setNow(new Date()), 15_000);
+    const refresh = setInterval(() => {
+      loadFeed().then((f) => { setFeed(f); setFailed(false); setNow(new Date()); }, () => {});
+    }, failed ? RETRY_MS : REFRESH_MS);
+    return () => { clearInterval(tick); clearInterval(refresh); };
+  }, [running, failed]);
+
+  // ---------- keeping the globe in step ----------
+  useEffect(() => {
+    if (!globe) return;
+    for (const id of globe.markers.keys()) if (id !== "demo" && !items.some((i) => String(i.norad) === id)) globe.remove(id);
+    for (const item of items) globe.put(bodyOf(item, now), Date.now());
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- items comes from feed
+  }, [globe, feed, now]);
+
+  useEffect(() => {
+    if (!globe) return;
+    globe.show("demo", inDemo);
+    for (const item of items) globe.show(String(item.norad), !inDemo && isShown(item, filter, showBurn) && !isPlaceless(item, now));
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- items comes from feed
+  }, [globe, feed, now, filter, showBurn, inDemo]);
+
+  // Redraw the selected object's scene when it is picked, when its data or stage changes, and every
+  // 10 minutes, as the lap and the window ahead move on.
+  const drawable = selected && !isPlaceless(selected, now) ? selected : null;
+  const sceneKey = drawable && [
+    drawable.norad, drawable.fall?.madeAt, drawable.orbit.epoch, stage(drawable, now),
+    drawable.fall && Date.parse(drawable.fall.nominalAt) <= now.getTime(), Math.floor(now.getTime() / 600_000),
+  ].join();
+  useEffect(() => {
+    if (!globe || inDemo) return;
+    if (drawable) globe.select(scene(drawable, now), airspaces); else globe.clearSelection();
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- sceneKey says when the scene really changes
+  }, [globe, airspaces, sceneKey, inDemo]);
+
+  const focusId = drawable ? String(drawable.norad) : null;
+  useEffect(() => {
+    if (!globe || inDemo) return;
+    if (!focusId) {
+      const last = globe.focus;
+      const at = last && last.body.id !== "demo" ? last.body.at(last.ms) : null;
+      globe.go("home", { ...(at && { lon: at[0], lat: at[1] * 0.6 }), ...(last && { dist: 3.9 }) });
+      globe.focusOn(null);
+      return;
+    }
+    globe.focusOn(focusId);
+    if (ground && globe.pulse) globe.go("ground", { az: 0.5, el: 0.75, dist: 1.25 }); else globe.go("object");
+  }, [globe, focusId, ground, inDemo]);
+
+  useEffect(() => {
+    if (!globe || step === null) return;
+    const s = STEPS[step];
+    globe.clearSelection();
+    globe.focusOn("demo");
+    globe.dotted(dotted(demoBody.at, demoTime(-60), DEMO_LANDS, DEMO_LANDS));
+    if (s.kind === "reveal") globe.addPulse(...demoBody.at(DEMO_LANDS));
+    globe.go(...s.view);
+  }, [globe, step]);
+
+  useEffect(() => { globe?.setStill(still); }, [globe, still]);
+  useEffect(() => { globe?.onPick((id) => { if (!inDemo) select(+id); }); }, [globe, inDemo, select]);
+
+  const hasSelection = selected !== null;
+  useEffect(() => {
+    if (!globe) return;
+    const layout = () => {
+      globe.resize();
+      if (inDemo) globe.shiftTo(0, innerHeight * 0.17);
+      else if (isSmall()) globe.shiftTo(0, hasSelection ? innerHeight * 0.24 : 0);
+      else globe.shiftTo(hasSelection ? 162 : 0, 0);
+    };
+    layout();
+    addEventListener("resize", layout);
+    return () => removeEventListener("resize", layout);
+  }, [globe, inDemo, hasSelection]);
+
+  // ---------- every frame ----------
+  useEffect(() => {
+    if (!globe) return;
+    let id = 0, last = 0, lastSweep = 0;
+    const label = (el: HTMLElement | null | undefined, p: Parameters<Globe["project"]>[0] | null, dx = 12, dy = -10) => {
+      if (!el) return;
+      const s = p && globe.project(p);
+      el.style.display = s?.visible ? "" : "none";
+      if (s) el.style.transform = `translate(${Math.round(s.x + dx)}px, ${Math.round(s.y + dy)}px)`;
+    };
+    const loop = (t: number) => {
+      const dt = Math.min(0.05, (t - last) / 1000);
+      last = t;
+      const wall = Date.now();
+      if (inDemo) {
+        const f = demoFlight.current;
+        const k = still ? 1 : Math.min(1, Math.max(0, (t - f.start) / DEMO_FLIGHT_MS));
+        f.at = f.from + (f.to - f.from) * (k * k * (3 - 2 * k));
+        globe.place("demo", f.at);
+      } else {
+        if (t - lastSweep > 500) {
+          lastSweep = t;
+          for (const [name, m] of globe.markers) if (m.group.visible && name !== focusId) globe.place(name, wall);
+        }
+        if (drawable) globe.place(String(drawable.norad), wall + (dial / DIAL_MAX) * Math.max(0, dialEnd(drawable, now) - wall));
+      }
+      globe.frame(t, dt);
+
+      const open = !hasSelection && !inDemo;
+      for (const [name, el] of labels.current) {
+        const m = globe.markers.get(name);
+        label(el, open && m?.group.visible ? m.group.position : null);
+      }
+      // In the close view the card sits to the right, so the label goes underneath.
+      label(pulseLabel.current, globe.pulse?.point ?? null, ...(globe.mode === "ground" ? [-70, 62] : [16, 14]));
+
+      const at = globe.focus && globe.mode !== "home" ? globe.project(globe.focus.group.position) : null;
+      const side = at?.visible ? globe.frameSize() : 0;
+      const box = frame.current!, line = leader.current!;
+      box.style.display = side ? "" : "none";
+      if (at && side) for (const [k, v] of Object.entries({ x: at.x - side / 2, y: at.y - side / 2, width: side, height: side })) box.setAttribute(k, v.toFixed(1));
+
+      const c = card.current;
+      line.setAttribute("d", "");
+      if (c && !isSmall()) {
+        const onGround = globe.mode === "ground" && globe.pulse;
+        const s = onGround ? globe.project(globe.pulse!.point) : at;
+        // The card floats up and to the right of its object, kept clear of both bars.
+        const w = c.offsetWidth, h = c.offsetHeight;
+        const x = Math.min(innerWidth - 324 - w, Math.max(324, (s?.x ?? innerWidth / 2) + 150));
+        const y = Math.min(innerHeight - h - 20, Math.max(60, (s?.y ?? innerHeight / 2) - h * 0.62));
+        c.style.left = `${x}px`;
+        c.style.top = `${y}px`;
+        if (s && s.x < x) {
+          const ay = Math.min(y + h - 40, Math.max(y + 40, s.y - 40));
+          line.setAttribute("d", `M${s.x + (onGround ? 26 : side / 2)} ${s.y} L${x - 34} ${ay} L${x} ${ay}`);
+        }
+      }
+      id = requestAnimationFrame(loop);
+    };
+    id = requestAnimationFrame(loop);
+    return () => cancelAnimationFrame(id);
+  }, [globe, inDemo, still, drawable, focusId, dial, now, hasSelection]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      if (step !== null) exitDemo(); else if (picked !== null) deselect(); else setPanel(null);
+    };
+    addEventListener("keydown", onKey);
+    return () => removeEventListener("keydown", onKey);
+  }, [step, picked]);
+
+  // ---------- time dial ----------
+  const showHint = () => {
+    if (!hint) snd.beep();
+    setHint(isSmall() ? "Pick an object first. Tap Objects below to choose one." : "Pick an object first, from the list or the globe.");
+    clearTimeout(hintTimer.current);
+    hintTimer.current = setTimeout(() => setHint(""), 5000);
+  };
+  const onDial = (v: number) => {
+    if (!selected) return showHint();
+    setDial(v);
+    if (Math.abs(v - lastTick.current) > 14) { lastTick.current = v; snd.tick(); }
+  };
+
+  const openDetail = (d: "calculation" | "how") => {
+    snd.relay();
+    setDetail(d);
+    if (isSmall()) setPanel("right");
+  };
+  const toggle = (set: (f: (v: boolean) => boolean) => void) => () => { snd.relay(); set((v) => !v); };
+  const stale = !!feed && (!feed.updatedAt || now.getTime() - Date.parse(feed.updatedAt) > STALE_MS);
+  const located = selected && stage(selected, now) === "located";
+
+  return (
+    <div id="terminal" data-state={inDemo ? "demo" : phase === "ready" ? "ready" : "loading"} className={still ? "still" : ""}>
+      <canvas id="globe" ref={canvas} aria-label="3D outline globe. Drag to turn it, scroll to zoom. Use the object list to select an object." />
+      {running && !globe && !inDemo && !selected && <p id="flat">{"This browser can't draw the globe. The list still works."}</p>}
+      <div id="labels" aria-hidden="true">
+        {items.map((i) => (
+          <span key={i.norad} className="obj" style={{ display: "none" }} onClick={() => select(i.norad)}
+            ref={(el) => { if (el) labels.current.set(String(i.norad), el); else labels.current.delete(String(i.norad)); }}>{i.name}</span>
+        ))}
+        <span className="pulse" style={{ display: "none" }} ref={pulseLabel}>
+          {inDemo ? "10:01 UTC" : selected?.fall ? `Most likely, ± ${span(selected.fall.marginH)}` : ""}
+        </span>
+      </div>
+
+      <header id="top">
+        <h1>Re-entry Globe</h1>
+        <Clock />
+        {!inDemo && feed?.updatedAt && <p id="tag" className={stale ? "stale" : ""}><span>Last updated </span>{ago(feed.updatedAt, now)}</p>}
+      </header>
+
+      <LeftBar open={panel === "left"} items={items} failed={failed} now={now} selected={picked} filter={filter} showBurn={showBurn}
+        onFilter={(f) => { snd.relay(); setFilter(f); }} onBurn={toggle(setShowBurn)} onPick={select}
+        onHome={() => { snd.relay(); setPanel(null); deselect(); }} />
+      <RightBar open={panel === "right"} onBack={() => { snd.relay(); setDetail(null); }}
+        detail={detail === "how" ? <HowItWorks /> : detail === "calculation" && located ? <Calculation item={selected} /> : null}
+        item={selected} now={now} dial={dial} dialEnd={selected ? dialEnd(selected, now) : 0} hint={hint} onDial={onDial}
+        onDialPress={() => { if (!selected) showHint(); }}
+        sound={sound} still={still} old={old} onSound={() => { changeSound(!sound); snd.relay(); }} onStill={toggle(setStill)} onOld={toggle(setOld)}
+        onPlay={startDemo} onHow={() => openDetail("how")} />
+
+      {selected && !inDemo && (
+        <ObjectCard ref={card} item={selected} now={now} ground={ground} canFly={!!globe && !!selected.fall?.track.length}
+          onClose={() => { snd.relay(); deselect(); }} onCalculation={() => openDetail("calculation")}
+          onView={() => { snd.lock(); setGround(!ground); }} />
+      )}
+      <svg id="leader" aria-hidden="true"><path ref={leader} /><rect ref={frame} style={{ display: "none" }} /></svg>
+
+      {step !== null && (
+        <Demo step={step} call={call} still={still} onExit={() => { snd.relay(); exitDemo(); }}
+          onStep={(s) => { snd.relay(); toStep(s); }}
+          onCall={(c) => { if (c === "CLOSE") snd.alarm(); else snd.lock(); setCall(c); toStep(step + 1); }} />
+      )}
+
+      <nav id="mobile" aria-label="Panels">
+        {(["left", "right"] as const).map((side) => (
+          <button key={side} aria-pressed={panel === side} onClick={() => { snd.relay(); setPanel(panel === side ? null : side); }}>
+            {side === "left" ? "Objects" : "Demo and tools"}
+          </button>
+        ))}
+      </nav>
+
+      <OldScreen on={old} />
+      <Boot lit={lit} ready={phase !== "loading"} done={phase === "ready"} onEnter={(s) => { changeSound(s); setPhase("ready"); snd.power(); }} />
+      <noscript>This site needs JavaScript to draw the globe.</noscript>
+    </div>
+  );
+}

@@ -1,3 +1,5 @@
+import { Terminal } from "@/ui/Terminal";
+
 export default function Page() {
-  return <h1>Re-entry Globe</h1>;
+  return <Terminal />;
 }
