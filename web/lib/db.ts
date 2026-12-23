@@ -1,11 +1,12 @@
 import { Pool } from "pg";
+import { connection } from "./connection";
 import type { Feed, Item } from "./types";
 
 const STALE_AFTER_MS = 6 * 3600_000; // two missed runs
 
 let pool: Pool | undefined;
 function db(): Pool {
-  pool ??= new Pool({ connectionString: process.env.DATABASE_URL, max: 2, connectionTimeoutMillis: 10_000 });
+  pool ??= new Pool({ ...connection(process.env.DATABASE_URL ?? ""), max: 2, connectionTimeoutMillis: 10_000 });
   return pool;
 }
 export async function closeDb() {

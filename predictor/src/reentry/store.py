@@ -2,8 +2,11 @@
 
 from dataclasses import asdict
 from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
+from urllib.parse import urlsplit
 
 import psycopg
+from psycopg.conninfo import make_conninfo
 from psycopg.types.json import Jsonb
 
 from .airspace import Chance, Moment
@@ -11,6 +14,14 @@ from .decay import Falls, PathPoint, TrackPoint
 from .sources import CatalogEntry, Orbit, SpaceWeather
 
 MODEL = "physics-2"
+SUPABASE_CA = Path(__file__).parents[3] / "db" / "supabase-ca.crt"
+
+
+def connection(address: str) -> str:
+    """Supabase signs its own certificates, so its connections are checked against its root certificate."""
+    if not (urlsplit(address).hostname or "").endswith(".supabase.com"):
+        return address
+    return make_conninfo(address, sslmode="verify-full", sslrootcert=str(SUPABASE_CA))
 
 
 def _orbit_json(o: Orbit) -> Jsonb:
@@ -35,7 +46,7 @@ def _iso(when: datetime) -> str:
 class Store:
     def __init__(self, url: str):
         # No prepared statements: hosted Postgres often sits behind a pooler that drops them.
-        self._db = psycopg.connect(url, autocommit=True, prepare_threshold=None, connect_timeout=30)
+        self._db = psycopg.connect(connection(url), autocommit=True, prepare_threshold=None, connect_timeout=30)
 
     def __enter__(self) -> "Store":
         return self

@@ -165,3 +165,10 @@ def test_the_site_cannot_read_the_orbit_history(rows):
     rows("set role web")
     with pytest.raises(psycopg.errors.InsufficientPrivilege):
         rows("select * from recent_orbits")
+
+
+def test_supabase_is_checked_against_its_own_certificate():
+    from reentry.store import SUPABASE_CA, connection
+    secure = connection("postgresql://predictor.abc:pw@aws-1-us-east-2.pooler.supabase.com:5432/postgres?sslmode=require")
+    assert "sslmode=verify-full" in secure and str(SUPABASE_CA) in secure and SUPABASE_CA.exists()
+    assert connection("postgresql://postgres@127.0.0.1:54329/x") == "postgresql://postgres@127.0.0.1:54329/x"
