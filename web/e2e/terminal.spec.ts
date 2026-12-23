@@ -60,6 +60,42 @@ test("buttons sound once per press, and are silent with sound off", async ({ pag
   expect(await added(async () => { await page.mouse.down(); await page.mouse.up(); await page.keyboard.press("Enter"); })).toBe(0);
 });
 
+for (const [what, act] of [["cut off", "suspend"], ["left silent, though it claims to be running", "nothing"]] as const) {
+  test(`sound comes back after leaving the page and returning, when it was ${what}`, async ({ page }) => {
+    await page.addInitScript(() => {
+      const used: BaseAudioContext[] = [];
+      Object.assign(window, { used });
+      const real = OscillatorNode.prototype.start;
+      OscillatorNode.prototype.start = function (when) { used.push(this.context); real.call(this, when); };
+    });
+    await serve(page);
+    await page.goto("/");
+    await page.getByRole("button", { name: "POWER ON" }).click();
+    await page.evaluate(async (act) => {
+      const w = window as unknown as { used: AudioContext[]; old: AudioContext };
+      w.old = w.used.at(-1)!;
+      const show = (state: string) => {
+        Object.defineProperty(document, "visibilityState", { value: state, configurable: true });
+        document.dispatchEvent(new Event("visibilitychange"));
+      };
+      show("hidden");
+      if (act === "suspend") await w.old.suspend(); // as a phone does
+      show("visible");
+    }, act);
+    await page.getByRole("button", { name: /^Old screen/ }).click();
+    // A phone can leave the old audio dead whatever it says, so the first press after returning starts afresh.
+    await expect.poll(() => page.evaluate(() => {
+      const w = window as unknown as { used: AudioContext[]; old: AudioContext };
+      const now = w.used.at(-1)!;
+      return now !== w.old && now.state === "running" && now.currentTime > 0 && w.old.state === "closed";
+    })).toBe(true);
+    // And only that press: the next one uses the same audio.
+    await page.evaluate(() => { const w = window as unknown as { used: AudioContext[]; old: AudioContext }; w.old = w.used.at(-1)!; });
+    await page.getByRole("button", { name: /^Old screen/ }).click();
+    expect(await page.evaluate(() => { const w = window as unknown as { used: AudioContext[]; old: AudioContext }; return w.used.at(-1) === w.old; })).toBe(true);
+  });
+}
+
 test("pressing a button again and again never repeats the same sound", async ({ page }) => {
   await page.addInitScript(() => {
     const heard: number[] = [];

@@ -2,10 +2,13 @@
 let ctx: BaseAudioContext | undefined;
 let master: AudioNode;
 let on = false;
+let left = false; // whether the page has been left since the audio was started
+let lastTick = -1; // when the time dial last ticked, on the audio's own clock
 
 /** Sends the sounds to an audio context, through a limiter so that sounds on top of each other never crackle. */
 export function connect(to: BaseAudioContext) {
   ctx = to;
+  lastTick = -1;
   const gain = to.createGain();
   const limit = to.createDynamicsCompressor();
   gain.gain.value = 0.5;
@@ -19,7 +22,18 @@ export function connect(to: BaseAudioContext) {
 export function setSound(value: boolean) {
   on = value;
   if (on && !ctx) connect(new AudioContext());
-  if (on && ctx instanceof AudioContext) void ctx.resume();
+  wake();
+}
+
+/** Browsers cut a page's audio when it is left, and phones can leave it dead even when it says it is running.
+    So the first press after coming back starts afresh. Browsers only allow that during a press. */
+function wake() {
+  if (!on || !(ctx instanceof AudioContext)) return;
+  if (left) {
+    left = false;
+    void ctx.close();
+    connect(new AudioContext());
+  } else if (ctx.state !== "running") void ctx.resume();
 }
 
 // When each part of the terminal comes in, in seconds. The .waking rules in globals.css use the same times.
@@ -124,12 +138,24 @@ export function press(heavy = false) {
   steps([from, from * fall], { each: vary(heavy ? 0.022 : 0.014, 0.15), peak: vary(heavy ? 0.6 : 0.55, 0.12) });
 }
 
-/** Gives every button on the page its sound, by mouse, touch or keyboard. */
+/** Gives every button on the page its sound, by mouse, touch or keyboard, and brings the sound back after the page has been left. */
 export function wireButtons(): () => void {
   const stop = new AbortController();
   const options = { signal: stop.signal, capture: true };
   const find = (e: Event) => (e.target instanceof Element ? e.target.closest("button") : null);
   const isHeavy = (b: Element) => b.matches(".strong, .choice button");
+  const leave = () => { left = true; };
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden") leave();
+    else if (on && ctx instanceof AudioContext) void ctx.resume(); // enough on most computers, before any press
+  }, options);
+  addEventListener("pagehide", leave, options);
+  // Before the listeners below, so the press that wakes the sound is heard too.
+  for (const press of ["pointerdown", "touchend", "click", "keydown"]) {
+    document.addEventListener(press, (e) => {
+      if (!(e instanceof PointerEvent && e.type === "pointerdown" && e.pointerType !== "mouse")) wake(); // a finger going down is not yet a press
+    }, options);
+  }
   let down: Element | null = null;
   document.addEventListener("pointerdown", (e) => {
     // A finger may only be scrolling the list, so touch waits for the click.
@@ -147,7 +173,6 @@ export function wireButtons(): () => void {
 }
 
 const TICK_GAP = 0.07; // seconds
-let lastTick = -1;
 /** One notch of the time dial, higher the further along it is (0 to 1). Dragged fast, it ticks no faster than it can be heard, and softer. */
 export function tick(along: number) {
   if (!on || !ctx) return;
