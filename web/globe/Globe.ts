@@ -192,7 +192,7 @@ export class Globe {
     this.focusId = id;
   }
 
-  // ---------- selection: path, glow, pulse, airspaces ----------
+  // ---------- selection: path, possible track, pulse, airspaces ----------
   private dispose3d(o: THREE.Object3D) {
     o.traverse((x) => {
       const m = x as THREE.Mesh<THREE.BufferGeometry, THREE.Material>;
@@ -208,7 +208,7 @@ export class Globe {
   select(scene: Scene, airspaces: Airspaces | null) {
     this.clearSelection();
     this.dotted(scene.dots);
-    if (scene.ribbon.length > 1) this.ribbon(scene.ribbon);
+    if (scene.ribbon.length > 1) this.track(scene.ribbon);
     for (const { id, level } of scene.lit) {
       const p = (airspaces?.dots(id) ?? []).flatMap(([lon, lat]) => [...V(lon, lat, 1.001)]);
       this.selection.add(this.dots(p, level === 2 ? HOT : AMBER, 2.5));
@@ -219,24 +219,12 @@ export class Globe {
     const p = dots.flatMap(({ lon, lat, height }) => [...V(lon, lat, 1.002 + (ALT - 0.002) * height)]);
     this.selection.add(this.dots(p, LINE, 2.5));
   }
-  // The whole possible path, brighter where a fall is more likely.
-  private ribbon(glow: Glow[]) {
-    const pos: number[] = [], col: number[] = [], idx: number[] = [];
-    glow.forEach(({ lon, lat, weight }, i) => {
-      const c = V(lon, lat, 1.0015);
-      const n = glow[Math.min(i + 1, glow.length - 1)], m = glow[Math.max(0, i - 1)];
-      const side = V(n.lon, n.lat).sub(V(m.lon, m.lat)).cross(c).normalize();
-      for (const k of [-1, 0, 1]) {
-        pos.push(...c.clone().addScaledVector(side, k * 0.021));
-        col.push(1, 1, 1, k ? 0 : 0.62 * weight);
-      }
-      if (i) { const a = (i - 1) * 3, b = i * 3; idx.push(a, b, a + 1, b, b + 1, a + 1, a + 1, b + 1, a + 2, b + 1, b + 2, a + 2); }
-    });
-    const g = new THREE.BufferGeometry();
-    g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
-    g.setAttribute("color", new THREE.Float32BufferAttribute(col, 4));
-    g.setIndex(idx);
-    this.selection.add(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide })));
+  // Everywhere it could come down, as a thin track like the ones agencies publish: faint at the
+  // edges of the window, clear where a fall is likelier.
+  private track(glow: Glow[]) {
+    const g = new THREE.BufferGeometry().setFromPoints(glow.map(({ lon, lat }) => V(lon, lat, 1.0015)));
+    g.setAttribute("color", new THREE.Float32BufferAttribute(glow.flatMap(({ weight }) => [1, 1, 1, 0.08 + 0.72 * weight ** 2]), 4));
+    this.selection.add(new THREE.Line(g, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false })));
   }
   addPulse(lon: number, lat: number) {
     const g = new THREE.Group();

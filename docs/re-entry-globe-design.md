@@ -69,7 +69,7 @@ Links straight to an object or to the demo skip the POWER ON step and open with 
 - An object card appears over it: what it is, estimated re-entry time, location, size, velocity and whatever else is available. Missing stats read "unknown"; estimates are marked as estimates.
 - A dotted line shows its path.
 - The radar pulse marks the most likely spot with a label such as "most likely, ± 4 hours".
-- The whole possible path glows, brighter where a fall is more likely, and narrows towards the pulse as the window shrinks.
+- The whole possible path is a thin line, brighter where a fall is more likely, and shortens towards the pulse as the window shrinks. (Was a wide glow; changed on 23 December 2026 because it read as "it can land anywhere". Agencies draw thin tracks too.)
 - The card shows OPEN or CLOSE in lit pixels, with a "show the calculation" button that opens the working in the right bar. This was stated as an assumption and not contradicted.
 - The path, pulse and glow appear only for the selected object.
 - The camera locks onto the object and looks at it from almost side-on. The horizon must be visible, and the view must stay far enough out to show country outlines. A "See landing zone" button moves the camera to the radar pulse.

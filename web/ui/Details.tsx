@@ -37,7 +37,7 @@ export function HowItWorks() {
     <>
       <h2>How it works</h2>
       <p>Rocket stages and dead satellites lose height as they brush the upper atmosphere. The path is predictable. The moment they drop is not.</p>
-      <p>These objects cover nearly 8 km every second, so being 10 minutes off moves the spot by more than 4,000 km. That is why the site shows a glowing path as well as a pulse, and says &ldquo;too early to say where&rdquo; while the margin is over 12 hours.</p>
+      <p>These objects cover nearly 8 km every second, so being 10 minutes off moves the spot by more than 4,000 km. That is why the site shows a thin line through every place it could fall, brighter where that is likelier, as well as a pulse, and says &ldquo;too early to say where&rdquo; while the margin is over 12 hours.</p>
       <h2>The method</h2>
       <p>Every few hours, the model reads each object&rsquo;s latest public orbit and how fast it is sinking. It works out the drag, then simulates {RUNS.toLocaleString("en-GB")} falls through a model of the upper atmosphere (NRLMSIS 2.1) driven by the Sun&rsquo;s activity.</p>
       <p>95% of the simulated falls land inside the margin shown. Every prediction is saved and never edited.</p>
