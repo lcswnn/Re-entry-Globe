@@ -1,0 +1,74 @@
+-- The contract between the predictor (writes) and the site (reads).
+-- Safe to apply more than once.
+
+create table if not exists objects (
+  norad       integer primary key,
+  name        text not null,
+  kind        text not null check (kind in ('stage', 'satellite', 'burns_up', 'iss')),
+  owner       text,
+  launched    date,
+  rcs         double precision,          -- radar size, square metres
+  orbit       jsonb not null,            -- latest known orbit
+  decayed_on  date
+);
+
+create table if not exists runs (
+  id           bigint generated always as identity primary key,
+  started_at   timestamptz not null default now(),
+  finished_at  timestamptz,
+  status       text check (status in ('ok', 'partial', 'failed')),
+  note         text not null default ''
+);
+
+create table if not exists predictions (
+  id          bigint generated always as identity primary key,
+  run_id      bigint not null references runs,
+  norad       integer not null references objects,
+  made_at     timestamptz not null default now(),
+  orbit       jsonb not null,
+  weather     jsonb not null,
+  model       text not null,
+  seed        integer not null,
+  nominal_at  timestamptz not null,
+  low_at      timestamptz not null,      -- 95% of runs fall between low_at and high_at
+  high_at     timestamptz not null,
+  margin_h    double precision not null,
+  lon         double precision not null,
+  lat         double precision not null,
+  chances     jsonb not null             -- [{id, name, p}], highest first
+);
+
+create index if not exists predictions_latest on predictions (norad, made_at desc);
+
+create table if not exists current_paths (
+  norad          integer primary key references objects,
+  prediction_id  bigint not null references predictions,
+  path           jsonb not null,         -- [[time, lon, lat, weight]]
+  track          jsonb not null          -- [[time, lon, lat, alt_km]]
+);
+
+-- A saved prediction is never changed, not even by the database owner.
+create or replace function predictions_are_permanent() returns trigger language plpgsql as $$
+begin
+  raise exception 'predictions are permanent';
+end $$;
+
+create or replace trigger predictions_no_edits
+  before update or delete on predictions
+  for each row execute function predictions_are_permanent();
+
+create or replace trigger predictions_no_truncate
+  before truncate on predictions
+  for each statement execute function predictions_are_permanent();
+
+-- Roles start without a login. To switch one on: alter role web login password '...';
+do $$
+begin
+  if not exists (select from pg_roles where rolname = 'predictor') then create role predictor nologin; end if;
+  if not exists (select from pg_roles where rolname = 'web') then create role web nologin; end if;
+end $$;
+
+grant usage on schema public to predictor, web;
+grant select on objects, runs, predictions, current_paths to predictor, web;
+grant insert on objects, runs, predictions, current_paths to predictor;
+grant update on objects, runs, current_paths to predictor;

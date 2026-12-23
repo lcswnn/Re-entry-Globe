@@ -1,0 +1,121 @@
+from datetime import date, datetime, timedelta, timezone
+
+import psycopg
+import pytest
+from conftest import fixture_text
+
+from reentry.airspace import Chance
+from reentry.atmosphere import density_table
+from reentry.decay import PathPoint, TrackPoint, simulate
+from reentry.sources import SpaceWeather, parse_catalog, parse_orbits
+
+SL3 = next(o for o in parse_orbits(fixture_text("decaying.csv")) if o.norad == 5118)
+ENTRY = parse_catalog(fixture_text("satcat.csv"))[5118]
+WEATHER = SpaceWeather(82.1, 104.6, 5)
+FALLS = simulate(SL3, density_table(SL3.inc, SL3.epoch, WEATHER))
+CHANCES = [Chance("LECM", "Madrid", 0.04), Chance("LECB", "Barcelona", 0.01)]
+
+
+@pytest.fixture
+def saved(store):
+    run = store.start_run()
+    store.save_object(SL3, ENTRY, "stage")
+    return run, store.save_prediction(run, SL3, WEATHER, FALLS, CHANCES)
+
+
+def test_saved_prediction_reads_back_unchanged(store, rows, saved):
+    run, prediction = saved
+    [p] = rows("select * from predictions")
+    assert (p["id"], p["run_id"], p["norad"], p["model"], p["seed"]) == (prediction, run, 5118, "physics-1", 1)
+    assert p["orbit"] == {"epoch": "2026-12-22T13:54:36.208800+00:00", "meanMotion": 16.21888435, "ndot": 0.00905089,
+                          "ecc": 0.0004253, "inc": 81.2161, "raan": 47.4369, "argp": 281.8362, "meanAnom": 78.2446}
+    assert p["weather"] == {"f107": 82.1, "f107a": 104.6, "ap": 5}
+    assert p["chances"] == [{"id": "LECM", "name": "Madrid", "p": 0.04}, {"id": "LECB", "name": "Barcelona", "p": 0.01}]
+    assert p["nominal_at"] == SL3.epoch + timedelta(hours=FALLS.nominal.hours)
+    assert p["low_at"] == SL3.epoch + timedelta(hours=FALLS.low_h)
+    assert p["high_at"] == SL3.epoch + timedelta(hours=FALLS.high_h)
+    assert (p["margin_h"], p["lon"], p["lat"]) == (FALLS.margin_h, FALLS.nominal.lon, FALLS.nominal.lat)
+    assert abs(p["made_at"] - datetime.now(timezone.utc)) < timedelta(minutes=1)
+
+
+@pytest.mark.parametrize("change", ["update predictions set lat = 0", "delete from predictions", "truncate predictions cascade"])
+def test_predictions_are_permanent(rows, saved, change):
+    with pytest.raises(psycopg.errors.RaiseException, match="predictions are permanent"):
+        rows(change)
+    assert len(rows("select id from predictions")) == 1
+
+
+def test_object_is_kept_up_to_date(store, rows):
+    store.save_object(SL3, ENTRY, "stage")
+    store.save_object(SL3, ENTRY, "stage")
+    [o] = rows("select * from objects")
+    assert (o["norad"], o["name"], o["kind"], o["owner"], o["launched"], o["rcs"], o["decayed_on"]) == (
+        5118, "SL-3 R/B", "stage", "CIS", date(1971, 4, 7), 6.3096, None)
+    assert o["orbit"]["meanMotion"] == 16.21888435
+
+
+def test_object_missing_from_the_catalogue_has_unknowns(store, rows):
+    store.save_object(SL3, None, "stage")
+    [o] = rows("select owner, launched, rcs from objects")
+    assert (o["owner"], o["launched"], o["rcs"]) == (None, None, None)
+
+
+def test_saving_a_path_twice_leaves_one_row(store, rows, saved):
+    run, first = saved
+    store.save_path(5118, SL3, first, [PathPoint(1, 2, 3, 1)], [])
+    second = store.save_prediction(run, SL3, WEATHER, FALLS, CHANCES)
+    store.save_path(5118, SL3, second, [PathPoint(1, 4, 5, 1)], [TrackPoint(0, 6, 7, 214), TrackPoint(1, 4, 5, 80)])
+    [r] = rows("select * from current_paths")
+    assert r["prediction_id"] == second
+    assert r["path"] == [["2026-12-22T14:54:36Z", 4, 5, 1]]
+    assert r["track"] == [["2026-12-22T13:54:36Z", 6, 7, 214], ["2026-12-22T14:54:36Z", 4, 5, 80]]
+
+
+def test_decayed_objects_stop_being_open(store, rows):
+    store.save_object(SL3, ENTRY, "stage")
+    assert store.open_objects() == {5118}
+    store.mark_decayed(5118, date(2026, 12, 28))
+    assert store.open_objects() == set()
+    assert rows("select decayed_on from objects")[0]["decayed_on"] == date(2026, 12, 28)
+
+
+def test_run_is_recorded(store, rows):
+    run = store.start_run()
+    store.finish_run(run, "partial", "one skipped")
+    [r] = rows("select * from runs")
+    assert (r["status"], r["note"]) == ("partial", "one skipped") and r["finished_at"] >= r["started_at"]
+
+
+def test_failed_block_leaves_nothing_behind(store, rows):
+    with pytest.raises(RuntimeError):
+        with store.together():
+            store.save_object(SL3, ENTRY, "stage")
+            raise RuntimeError
+    assert rows("select * from objects") == []
+
+
+@pytest.mark.parametrize("table", ["objects", "runs", "predictions", "current_paths"])
+def test_web_role_can_read_but_not_write(rows, table):
+    rows("set role web")
+    assert rows(f"select * from {table}") == []
+    for change in (f"insert into {table} default values", f"delete from {table}"):
+        with pytest.raises(psycopg.errors.InsufficientPrivilege):
+            rows(change)
+
+
+def test_predictor_role_can_do_its_job(store, rows):
+    store._db.execute("set role predictor")
+    run = store.start_run()
+    store.save_object(SL3, ENTRY, "stage")
+    p = store.save_prediction(run, SL3, WEATHER, FALLS, CHANCES)
+    store.save_path(5118, SL3, p, [], [])
+    store.save_path(5118, SL3, p, [], [])
+    store.mark_decayed(5118, date(2026, 12, 28))
+    store.finish_run(run, "ok", "")
+    with pytest.raises(psycopg.errors.InsufficientPrivilege):
+        store._db.execute("delete from predictions")
+
+
+def test_schema_can_be_applied_again(rows, saved, schema_sql):
+    rows(schema_sql)
+    assert len(rows("select id from predictions")) == 1

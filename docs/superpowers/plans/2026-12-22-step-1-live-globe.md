@@ -213,7 +213,7 @@ def test_overlaps_never_exceed_one(): assert sum(x.p for x in AIR.chances(RANDOM
 | `predictions` | `id` pk, `run_id`, `norad`, `made_at`, `orbit` jsonb, `weather` jsonb, `model` text, `seed`, `nominal_at`, `low_at`, `high_at`, `margin_h`, `lon`, `lat`, `chances` jsonb |
 | `current_paths` | `norad` pk, `prediction_id`, `path` jsonb, `track` jsonb; replaced each run |
 
-- `Store(url)` with `start_run() -> int`, `save_object(orbit, entry, kind)`, `save_prediction(run_id, orbit, weather, falls, chances) -> int`, `save_path(norad, prediction_id, path, track)`, `mark_decayed(norad, day)`, `finish_run(run_id, status, note)`.
+- `Store(url)` with `start_run() -> int`, `save_object(orbit, entry, kind)`, `save_prediction(run_id, orbit, weather, falls, chances) -> int`, `save_path(norad, orbit, prediction_id, path, track)`, `mark_decayed(norad, day)`, `finish_run(run_id, status, note)`.
 - `path` holds `[iso_time, lon, lat, weight]` rows and `track` holds `[iso_time, lon, lat, alt_km]` rows, in time order. Both are empty while the margin is over 12 hours.
 - Starlinks and the ISS get a row in `objects` with their orbit, and no prediction.
 - Two database roles: `predictor` may write; `web` may only read.

@@ -1,0 +1,88 @@
+"""Write runs, objects and predictions to Postgres."""
+
+from dataclasses import asdict
+from datetime import date, datetime, timedelta, timezone
+
+import psycopg
+from psycopg.types.json import Jsonb
+
+from .airspace import Chance
+from .decay import Falls, PathPoint, TrackPoint
+from .sources import CatalogEntry, Orbit, SpaceWeather
+
+MODEL = "physics-1"
+
+
+def _orbit_json(o: Orbit) -> Jsonb:
+    """The shape the site reads; see OrbitData in web/lib/types.ts."""
+    return Jsonb({"epoch": o.epoch.isoformat(), "meanMotion": o.mean_motion, "ndot": o.ndot, "ecc": o.ecc,
+                  "inc": o.inc, "raan": o.raan, "argp": o.argp, "meanAnom": o.mean_anom})
+
+
+def _after(orbit: Orbit, hours: float) -> datetime:
+    return orbit.epoch + timedelta(hours=hours)
+
+
+def _iso(when: datetime) -> str:
+    return when.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+class Store:
+    def __init__(self, url: str):
+        # No prepared statements: hosted Postgres often sits behind a pooler that drops them.
+        self._db = psycopg.connect(url, autocommit=True, prepare_threshold=None, connect_timeout=30)
+
+    def __enter__(self) -> "Store":
+        return self
+
+    def __exit__(self, *_) -> None:
+        self._db.close()
+
+    def together(self):
+        """Everything saved inside this block is kept, or none of it is."""
+        return self._db.transaction()
+
+    def start_run(self) -> int:
+        return self._db.execute("insert into runs default values returning id").fetchone()[0]
+
+    def finish_run(self, run_id: int, status: str, note: str) -> None:
+        self._db.execute("update runs set finished_at = now(), status = %s, note = %s where id = %s",
+                         (status, note, run_id))
+
+    def save_object(self, orbit: Orbit, entry: CatalogEntry | None, kind: str) -> None:
+        self._db.execute(
+            """insert into objects (norad, name, kind, owner, launched, rcs, orbit)
+               values (%s, %s, %s, %s, %s, %s, %s)
+               on conflict (norad) do update set name = excluded.name, kind = excluded.kind, owner = excluded.owner,
+                 launched = excluded.launched, rcs = excluded.rcs, orbit = excluded.orbit""",
+            (orbit.norad, orbit.name, kind, entry and entry.owner, entry and entry.launched, entry and entry.rcs,
+             _orbit_json(orbit)))
+
+    def save_prediction(self, run_id: int, orbit: Orbit, weather: SpaceWeather, falls: Falls,
+                        chances: list[Chance], seed: int = 1) -> int:
+        spot = falls.nominal
+        return self._db.execute(
+            """insert into predictions (run_id, norad, orbit, weather, model, seed, nominal_at, low_at, high_at,
+                                        margin_h, lon, lat, chances)
+               values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) returning id""",
+            (run_id, orbit.norad, _orbit_json(orbit), Jsonb(asdict(weather)), MODEL, seed, _after(orbit, spot.hours),
+             _after(orbit, falls.low_h), _after(orbit, falls.high_h), falls.margin_h, spot.lon, spot.lat,
+             Jsonb([asdict(c) for c in chances]))).fetchone()[0]
+
+    def save_path(self, norad: int, orbit: Orbit, prediction_id: int, path: list[PathPoint],
+                  track: list[TrackPoint]) -> None:
+        self._db.execute(
+            """insert into current_paths (norad, prediction_id, path, track) values (%s, %s, %s, %s)
+               on conflict (norad) do update set prediction_id = excluded.prediction_id, path = excluded.path,
+                 track = excluded.track""",
+            (norad, prediction_id,
+             Jsonb([[_iso(_after(orbit, p.hours)), round(p.lon, 3), round(p.lat, 3), p.weight] for p in path]),
+             Jsonb([[_iso(_after(orbit, p.hours)), round(p.lon, 3), round(p.lat, 3), round(p.alt_km, 1)]
+                    for p in track])))
+
+    def open_objects(self) -> set[int]:
+        """Objects not yet known to have fallen."""
+        return {n for (n,) in self._db.execute("select norad from objects where decayed_on is null")}
+
+    def mark_decayed(self, norad: int, day: date) -> None:
+        self._db.execute("update objects set decayed_on = %s where norad = %s", (day, norad))
