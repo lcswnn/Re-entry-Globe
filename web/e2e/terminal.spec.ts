@@ -33,7 +33,7 @@ test("with reduced motion the terminal is simply there", async ({ browser }) => 
   await page.close();
 });
 
-test("buttons sound when pressed and when let go, and are silent with sound off", async ({ page }) => {
+test("buttons sound once per press, and are silent with sound off", async ({ page }) => {
   await page.addInitScript(() => {
     const real = AudioScheduledSourceNode.prototype.start;
     Object.assign(window, { sounds: 0 });
@@ -53,7 +53,7 @@ test("buttons sound when pressed and when let go, and are silent with sound off"
   await page.getByRole("button", { name: "POWER ON" }).click();
   await page.getByRole("button", { name: /^Old screen/ }).hover();
   expect(await added(() => page.mouse.down())).toBeGreaterThan(0);
-  expect(await added(() => page.mouse.up())).toBeGreaterThan(0);
+  expect(await added(() => page.mouse.up())).toBe(0);
   expect(await added(() => page.keyboard.press("Enter"))).toBeGreaterThan(0);
   await page.getByRole("button", { name: "Sound: on" }).click();
   await page.getByRole("button", { name: /^Old screen/ }).hover();

@@ -1,4 +1,4 @@
-// The terminal's sounds: real buttons, relays, a servo and a small bell. All made on the fly, so there are no audio files.
+// The terminal's sounds: data blips for buttons, relays, a servo and a small bell. All made on the fly, so there are no audio files.
 let ctx: BaseAudioContext | undefined;
 let master: AudioNode;
 let on = false;
@@ -25,7 +25,7 @@ export function setSound(value: boolean) {
 // When each part of the terminal comes in, in seconds. The .waking rules in globals.css use the same times.
 const PARTS_AT = [0.85, 1.1, 1.35];
 
-// No two presses of a real button sound quite the same.
+// No two knocks sound quite the same.
 const vary = (x: number, by = 0.04) => x * (1 + (Math.random() * 2 - 1) * by);
 
 function envelope(t: number, peak: number, len: number, attack: number) {
@@ -81,22 +81,38 @@ function bell(pitch: number, peak: number, len: number, at = 0) {
     tone({ from: pitch * ratio, len: len * long, peak: peak * loud, at });
 }
 
-/** A panel button going down: the spring gives, then the contact hits the bottom. */
-export function press(heavy = false, at = 0) {
-  const low = heavy ? 0.62 : 1;
-  knock(3100 * low, 5, 0.03, 0.6, at);
-  knock(1250 * low, 3, heavy ? 0.09 : 0.06, heavy ? 1.1 : 0.9, at + 0.016);
-  tone({ from: vary(190 * low), to: 70 * low, len: heavy ? 0.16 : 0.08, peak: heavy ? 1.2 : 0.8, at: at + 0.016 });
-}
-/** And coming back up: lighter and higher. */
-export function release(heavy = false, at = 0) {
-  const low = heavy ? 0.7 : 1;
-  knock(4300 * low, 6, 0.025, 0.4, at);
-  knock(1900 * low, 4, 0.045, 0.55, at + 0.01);
-  tone({ from: vary(260 * low), to: 130 * low, len: 0.05, peak: 0.4, at: at + 0.01 });
+/** A main breaker closing, for POWER ON. */
+function breaker() {
+  knock(1922, 5, 0.03, 0.6);
+  knock(775, 3, 0.09, 1.1, 0.016);
+  tone({ from: vary(118), to: 43, len: 0.16, peak: 1.2, at: 0.016 });
 }
 
-/** Makes every button on the page sound like one, by mouse, touch or keyboard. */
+/** A button: a few pitches run together too fast to hear apart, like an old computer reading a line of data. */
+export function press(heavy = false) {
+  if (!on || !ctx) return;
+  const each = heavy ? 0.02 : 0.014;
+  const loud = heavy ? 0.36 : 0.5;
+  const pitches = heavy ? [390, 780, 520, 1040] : [780, 1560, 1040];
+  const t = ctx.currentTime;
+  const end = t + each * pitches.length;
+  const o = ctx.createOscillator();
+  const soft = ctx.createBiquadFilter();
+  const g = ctx.createGain();
+  o.type = "square";
+  pitches.forEach((pitch, i) => o.frequency.setValueAtTime(pitch, t + i * each));
+  soft.type = "lowpass";
+  soft.frequency.value = 2600;
+  g.gain.setValueAtTime(0, t);
+  g.gain.linearRampToValueAtTime(loud, t + 0.002);
+  g.gain.setValueAtTime(loud, end - 0.004);
+  g.gain.exponentialRampToValueAtTime(0.0005, end + 0.03);
+  o.connect(soft).connect(g).connect(master);
+  o.start(t);
+  o.stop(end + 0.04);
+}
+
+/** Gives every button on the page its sound, by mouse, touch or keyboard. */
 export function wireButtons(): () => void {
   const stop = new AbortController();
   const options = { signal: stop.signal, capture: true };
@@ -114,7 +130,6 @@ export function wireButtons(): () => void {
     const heard = b === down;
     down = null;
     if (!heard) press(isHeavy(b));
-    release(isHeavy(b), heard ? 0 : 0.07);
   }, options);
   return () => stop.abort();
 }
@@ -134,7 +149,7 @@ export const swing = () => {
 export const buzz = () => [0, 0.13].forEach((at) => tone({ from: 98, len: 0.06, attack: 0.015, peak: 0.35, at, type: "sawtooth", muffle: 900 }));
 /** The breaker closes, the tube hums as it warms up, a relay brings in each panel, and a chime says you are logged in. */
 export const power = () => {
-  press(true);
+  breaker();
   tone({ from: 55, to: 120, len: 1.1, attack: 0.5, peak: 0.3, at: 0.05, type: "triangle" });
   tone({ from: 2200, to: 7800, len: 0.5, attack: 0.15, peak: 0.018, at: 0.1 }); // the faint whine of a picture tube
   for (const at of PARTS_AT) { knock(2400, 8, 0.04, 0.18, at); knock(1100, 4, 0.06, 0.24, at + 0.02); }

@@ -22,7 +22,7 @@ Re-entry Globe is a public website, styled as a 1950s/60s retro-futuristic termi
 | Terminal | The whole interface, styled as a 1950s/60s screen. The visitor's device is the machine | 3D computer, monitor frame |
 | Loading bar | An oval bar of about 12 sections under "Loading...", filled by real loading progress | spinner, fake progress |
 | Power button | The flat POWER ON button after loading; it opens the terminal and turns sound on | power switch, splash screen |
-| Screen button | Any control: flat, outlined, fills white when pressed, clicks like a real panel button | switch, knob, toggle hardware |
+| Screen button | Any control: flat, outlined, fills white when pressed, plays a short data blip | switch, knob, toggle hardware |
 | Lit pixels | Status indicators made of glowing square dots, about 2 to 3 pixels wide, scaled to the display | lamp, light, bulb |
 | Time dial | A flat time scale with a draggable marker that moves the globe through the window | knob, 3D dial |
 | Left bar | The panel with filters, the object list and related buttons | sidebar, menu |
@@ -57,7 +57,7 @@ Links straight to an object or to the demo skip the POWER ON step and open with 
 - **Old screen effect:** scan lines, moving grain, slightly dim corners and a soft glow on text. Lines and grain are drawn to whole device pixels so they look the same on phones and computers. A setting turns the effect off, and reduced motion stops the grain moving.
 - **Lettering:** never "future tech". Josefin Sans Bold in capitals, in the style of retro-futurist posters, is for big words only: the site name, LOADING..., POWER ON, PLAY DEMO, demo step titles and the demo's OPEN and CLOSE buttons. Everything else uses Routed Gothic, based on engraved control-panel lettering, with the digit 1 from Overpass. All three use the SIL Open Font License. The owner approved this pairing.
 - **On-screen only:** if something would not appear on a screen, it is not drawn. That rules out 3D computers, monitor frames, bezels, physical switches, knobs and bulbs.
-- **Sound:** buttons sound like real panel buttons, once going down and once coming up. Moving the camera sounds like a servo, a mistake like a buzzer, and OPEN/CLOSE alarms like a bell. No electronic beeps: the owner found them too much like another product. A SOUND: ON / OFF button is always visible.
+- **Sound:** each button press plays a very short run of digital pitches, like an old computer reading data. (Real panel-button clicks were tried on 23 December 2026 and replaced.) Moving the camera sounds like a servo, a mistake like a buzzer, and OPEN/CLOSE alarms like a bell. No plain beeps: the owner found them too much like another product. A SOUND: ON / OFF button is always visible.
 - **POWER ON:** a bright line crosses the screen and opens into the globe, then the header, panels and labels come in one at a time, ending with a short "logged in" chime. About 2 seconds. Skipped with reduced motion.
 - **Centre:** the globe.
 - **Left bar:** filters, object list, related buttons. Starlinks are hidden behind a "burns up" filter.
