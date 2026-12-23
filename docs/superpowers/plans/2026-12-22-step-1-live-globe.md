@@ -6,7 +6,7 @@
 
 **Architecture:** A Python job runs every 3 hours: it reads public orbit data, simulates each object's fall, and saves predictions to Postgres. A Next.js site reads Postgres and draws them with the globe ported from `prototype/`. The database schema is the only contract between the two halves.
 
-**Tech Stack:** Python 3.13 (numpy, pymsis, shapely, psycopg, pytest); Postgres; Node 24, Next.js 16, React 19, TypeScript, Three.js 0.188, topojson-client, Vitest, Playwright; GitHub Actions; Neon and Vercel free plans.
+**Tech Stack:** Python 3.13 (numpy, pymsis, shapely, psycopg, pytest); Postgres; Node 24, Next.js 16, React 19, TypeScript, Three.js 0.188, topojson-client, Vitest, Playwright; GitHub Actions; Supabase and Vercel free plans.
 
 **Spec:** `docs/re-entry-globe-design.md`. The look to match is `prototype/index.html`.
 
@@ -15,7 +15,7 @@
 | When | What |
 |---|---|
 | Before Task 6 | Create a free Space-Track account; put `SPACETRACK_USER` and `SPACETRACK_PASSWORD` in a local `.env` |
-| Before Task 11 | Create free Neon and Vercel accounts |
+| Before Task 11 | Create free Supabase and Vercel accounts |
 | Done | Airspace source below accepted on 23 December 2026 |
 
 ## Decisions made while planning
@@ -348,7 +348,7 @@ expect((await getFeed(sevenHoursAfterLastRun)).stale).toBe(true);
 
 - [ ] **Step 1:** Add the workflow: schedule `17 */3 * * *`, manual trigger, Python 3.13, secret `DATABASE_URL` for the `predictor` role, no overlapping runs, fail visibly on a non-zero exit.
 - [ ] **Step 2:** Write the README: what the site is, how to run both halves, sources and licences, and two upkeep notes. GitHub disables schedules in public repos after 60 days without activity, and may delay scheduled runs.
-- [ ] **Step 3:** With the owner's approval, create the Neon database, apply `db/schema.sql`, add the secrets, and run the job by hand. Expected: a run with status `ok`.
+- [ ] **Step 3:** With the owner's approval, create the Supabase database, apply `db/schema.sql`, add the secrets, and run the job by hand. Expected: a run with status `ok`.
 - [ ] **Step 4:** With the owner's approval, deploy to Vercel with the read-only `web` database address. Expected: the live site shows the same objects as the database.
 - [ ] **Step 5:** Test the live site on a real phone and computer. After 24 hours, check that at least 6 of 8 scheduled runs succeeded.
 - [ ] **Step 6:** Commit: `chore: schedule predictions and document upkeep`.

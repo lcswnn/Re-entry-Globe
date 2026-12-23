@@ -46,8 +46,8 @@ npm run build && npm run e2e
 
 ## Put it online
 
-1. Apply `db/schema.sql` to a hosted Postgres database. It creates two roles, `predictor` (writes) and `web` (reads only). Give each a login: `alter role web login password '...'`.
-2. Add the `predictor` address to GitHub as the Actions secret `DATABASE_URL`.
+1. Apply `db/schema.sql` to a hosted Postgres database; this project uses Supabase. It creates two roles, `predictor` (writes) and `web` (reads only), and shuts out everyone else, including Supabase's public web API roles. Give each role a login: `alter role web login password '...'`.
+2. Add the `predictor` address to GitHub as the Actions secret `DATABASE_URL`. On Supabase, use a shared pooler address, not the direct one, which needs IPv6. The user name is the role, a dot, then the project reference, such as `predictor.abcd1234`. Session mode (port 5432) suits the predictor and transaction mode (port 6543) suits the site.
 3. Deploy `web/` with the `web` address as `DATABASE_URL`. The build also reads `../data`, so keep files outside the root folder included.
 
 ## Upkeep

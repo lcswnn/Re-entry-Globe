@@ -72,3 +72,23 @@ grant usage on schema public to predictor, web;
 grant select on objects, runs, predictions, current_paths to predictor, web;
 grant insert on objects, runs, predictions, current_paths to predictor;
 grant update on objects, runs, current_paths to predictor;
+
+-- Hosts such as Supabase can expose tables in "public" on a public web API. Nobody but
+-- the two roles above gets in: other roles lose any grant, and would see no rows anyway.
+do $$
+declare
+  t text;
+  r text;
+begin
+  foreach t in array array['objects', 'runs', 'predictions', 'current_paths'] loop
+    execute format('revoke all on %I from public', t);
+    for r in select rolname from pg_roles where rolname in ('anon', 'authenticated', 'service_role') loop
+      execute format('revoke all on %I from %I', t, r);
+    end loop;
+    execute format('alter table %I enable row level security', t);
+    execute format('drop policy if exists site_reads on %I', t);
+    execute format('create policy site_reads on %I for select to web using (true)', t);
+    execute format('drop policy if exists predictor_works on %I', t);
+    execute format('create policy predictor_works on %I to predictor using (true) with check (true)', t);
+  end loop;
+end $$;

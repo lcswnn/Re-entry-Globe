@@ -25,6 +25,7 @@ from .sources import WEATHER_URL, Orbit, SourceError, SpaceWeather, fetch, parse
 CACHE = Path(__file__).parents[2] / "cache"  # ignored by git
 SITE = "https://www.space-track.org"
 SECONDS_BETWEEN_REQUESTS = 13  # keeps under both 30 a minute and 300 an hour
+TOGETHER = 10  # objects per request for orbits
 PRECISE_MINUTES = 15  # a final fall time must be known at least this well
 LEAD_DAYS = {10: 2.0, 3: 0.75, 1: 0.4}  # days before the fall, and how far off an orbit may be
 WANTED_INSIDE = 0.90
@@ -139,13 +140,17 @@ def _past_falls(track: SpaceTrack, since: date, most: int) -> list[tuple[Orbit, 
     messages = csv.DictReader(io.StringIO(track.get(
         f"messages-{since}", f"class/tip/DECAY_EPOCH/%3E{since}/orderby/MSG_EPOCH")))
     falls = {n: t for n, t in final_falls(list(messages)).items() if n in ids}
+    newest = sorted(falls, key=falls.get, reverse=True)[:most]
     pairs = []
-    for norad in sorted(falls, key=falls.get, reverse=True)[:most]:
-        fell_at = falls[norad]
-        first, last = (fell_at - timedelta(days=13)).date(), (fell_at + timedelta(days=1)).date()
-        text = track.get(f"orbits-{norad}", f"class/gp_history/NORAD_CAT_ID/{norad}/EPOCH/{first}--{last}/orderby/EPOCH")
-        orbits = [o for o in parse_orbits(text) if o.epoch < fell_at] if text.strip() else []
-        pairs += [(o, fell_at) for o in pick_orbits(orbits, fell_at)]
+    for i in range(0, len(newest), TOGETHER):  # neighbours in time share a request
+        group = newest[i:i + TOGETHER]
+        first = (min(falls[n] for n in group) - timedelta(days=13)).date()
+        last = (max(falls[n] for n in group) + timedelta(days=1)).date()
+        text = track.get(f"orbits-{since}-{group[0]}-{len(group)}",
+                         f"class/gp_history/NORAD_CAT_ID/{','.join(map(str, group))}/EPOCH/{first}--{last}/orderby/EPOCH")
+        orbits = parse_orbits(text) if text.strip() else []
+        for n in group:
+            pairs += [(o, falls[n]) for o in pick_orbits([o for o in orbits if o.norad == n and o.epoch < falls[n]], falls[n])]
     return pairs
 
 
@@ -160,7 +165,7 @@ def _weather_file() -> str:
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--since", type=date.fromisoformat, default=date(2024, 1, 1))
-    parser.add_argument("--most", type=int, default=80, help="most objects to download")
+    parser.add_argument("--most", type=int, default=250, help="most objects to download")
     args = parser.parse_args()
 
     track = SpaceTrack(os.environ["SPACETRACK_USER"], os.environ["SPACETRACK_PASSWORD"])

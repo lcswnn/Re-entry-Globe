@@ -119,3 +119,27 @@ def test_predictor_role_can_do_its_job(store, rows):
 def test_schema_can_be_applied_again(rows, saved, schema_sql):
     rows(schema_sql)
     assert len(rows("select id from predictions")) == 1
+
+
+def test_supabase_public_api_roles_get_nothing(rows, schema_sql):
+    """Supabase can hand its anonymous web role every new table in public. The schema must undo that."""
+    for role in ("anon", "authenticated"):
+        rows(f"do $$ begin create role {role} nologin; exception when duplicate_object then null; end $$")
+    rows("drop schema public cascade; create schema public; grant usage on schema public to anon, authenticated;"
+         "alter default privileges in schema public grant all on tables to anon, authenticated")
+    rows(schema_sql)
+    for role in ("anon", "authenticated"):
+        rows(f"set role {role}")
+        for table in ("objects", "runs", "predictions", "current_paths"):
+            for change in (f"select * from {table}", f"insert into {table} default values", f"truncate {table} cascade"):
+                with pytest.raises(psycopg.errors.InsufficientPrivilege):
+                    rows(change)
+        rows("reset role")
+
+
+def test_a_role_granted_access_by_mistake_still_sees_no_rows(rows, saved):
+    rows("do $$ begin create role anon nologin; exception when duplicate_object then null; end $$")
+    rows("grant usage on schema public to anon; grant select on objects, predictions to anon; set role anon")
+    assert rows("select * from objects") == [] and rows("select * from predictions") == []
+    rows("set role web")
+    assert len(rows("select * from predictions")) == 1
