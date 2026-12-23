@@ -2,7 +2,7 @@ import { Pool } from "pg";
 import { connection } from "./connection";
 import type { Feed, Item } from "./types";
 
-const STALE_AFTER_MS = 6 * 3600_000; // two missed runs
+const STALE_AFTER_MS = 6 * 3600_000; // about three missed runs
 
 let pool: Pool | undefined;
 function db(): Pool {

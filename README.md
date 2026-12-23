@@ -8,7 +8,7 @@ A 1950s-style mission control terminal that shows which rocket stages and large 
 
 | Part | What it does |
 |---|---|
-| `predictor/` | Python job. Every 3 hours it reads public orbits, simulates each fall 4,000 times and saves the results |
+| `predictor/` | Python job. About every 2 hours it reads public orbits, simulates each fall 4,000 times and saves the results |
 | `db/schema.sql` | The Postgres tables the two halves share. Saved predictions cannot be edited or deleted |
 | `web/` | Next.js site with a Three.js globe. It only reads the database |
 | `data/` | Airspace boundaries, and how they were made |
@@ -53,7 +53,7 @@ npm run build && npm run e2e
 ## Upkeep
 
 - GitHub turns off scheduled workflows in public repositories after 60 days without activity. If the site says "Last updated 2 days ago", check the Predict workflow first.
-- GitHub may start scheduled runs late. The site calls its data old after 6 hours, which is two missed runs.
+- GitHub may start scheduled runs late. The job looks every 15 minutes and runs once 2 hours have passed since the last run, the most often CelesTrak allows. The site calls its data old after 6 hours.
 
 ## Sources and licences
 

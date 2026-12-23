@@ -1,10 +1,12 @@
 name: Predict
 
-# GitHub may start scheduled runs late, and turns the schedule off
-# after 60 days without activity in a public repository.
+# CelesTrak updates once every 2 hours and asks for one download per update, so the job
+# does nothing until 2 hours after the last run. Looking every 15 minutes means it starts
+# soon after that, even when GitHub starts scheduled runs late or drops some.
+# GitHub turns the schedule off after 60 days without activity in a public repository.
 on:
   schedule:
-    - cron: "17 */3 * * *"
+    - cron: "7,22,37,52 * * * *"
   workflow_dispatch:
 
 permissions:
