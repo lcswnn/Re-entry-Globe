@@ -344,7 +344,7 @@ No question was deferred.
 
 ## Open threads
 
-- **Space-Track request:** the owner will look into asking whether predictions may be shown on a public site.
+- **Space-Track request:** sent by the owner on 23 December 2026. It asks for confirmation that the demo's path and the summary accuracy figures are covered by the blanket approval, and whether Space-Track's own re-entry predictions may be shown beside ours. Awaiting a reply; do not show those predictions until then.
 - **Unchosen source:** typical traffic.
 - **Few objects, wide margins:** a trial on 22 December 2026 found one named rocket body due within 14 days, with a 95% range about four days wide. The step 1 plan adds a "too early to say where" state for margins over ± 12 hours.
 - **Visual design:** the blue is `#1337a5`. The owner has approved the lettering and asked for a subtle old screen effect.
