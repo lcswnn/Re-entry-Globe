@@ -20,11 +20,13 @@ const REFRESH_MS = 300_000;
 const RETRY_MS = 60_000;
 const STALE_MS = 6 * 3600_000;
 const DEMO_FLIGHT_MS = 2600;
+const FEED_WAIT_MS = 10_000;
+const AIRSPACES_WAIT_MS = 30_000; // about 600 KB
 
 const isSmall = () => matchMedia("(max-width: 1000px)").matches;
 
 async function loadFeed(): Promise<Feed> {
-  const r = await fetch("/api/objects");
+  const r = await fetch("/api/objects", { signal: AbortSignal.timeout(FEED_WAIT_MS) });
   if (!r.ok) throw new Error(`the feed answered ${r.status}`);
   return r.json();
 }
@@ -78,6 +80,7 @@ export function Terminal() {
   const items = feed?.items ?? [];
   const selected = items.find((i) => i.norad === picked) ?? null;
   const inDemo = step !== null;
+  const located = selected !== null && stage(selected, now) === "located";
 
   const changeSound = useCallback((on: boolean) => {
     snd.setSound(on);
@@ -127,27 +130,30 @@ export function Terminal() {
     const hash = location.hash.slice(1);
     const jobs: (() => unknown)[] = [
       () => setStill(matchMedia("(prefers-reduced-motion: reduce)").matches),
-      () => Promise.all([document.fonts.load("16px Panel", "A1"), document.fonts.load("16px Poster")]),
+      () => Promise.race([
+        Promise.all([document.fonts.load("16px Panel", "A1"), document.fonts.load("16px Poster")]),
+        new Promise((r) => setTimeout(r, FEED_WAIT_MS)),
+      ]),
       async () => {
+        // Without 3D, or without the globe's code, there is still the list and the cards.
         const { Globe } = await import("@/globe/Globe");
-        if (stopped) return;
-        // Browsers without 3D get the list and cards only.
-        try { made = new Globe(canvas.current!); } catch { made = null; }
+        if (!stopped) made = new Globe(canvas.current!);
       },
       () => made?.buildSphere(),
       () => made?.buildGrid(),
       () => made?.buildOutlines("coast"),
       () => made?.buildOutlines("border"),
       () => loadFeed().then((f) => { loaded = f; if (!stopped) setFeed(f); }, () => { if (!stopped) setFailed(true); }),
-      () => made && fetch("/airspaces.geojson").then((r) => r.json()).then((d) => { if (!stopped) setAirspaces(new Airspaces(d)); }, () => {}),
+      () => made && fetch("/airspaces.geojson", { signal: AbortSignal.timeout(AIRSPACES_WAIT_MS) }).then((r) => r.json()).then((d) => { if (!stopped) setAirspaces(new Airspaces(d)); }, () => {}),
       () => { made?.put(demoBody, demoTime(STEPS[0].minute)); made?.show("demo", false); },
       () => { made?.resize(); made?.go("home"); },
       () => { made?.frame(0, 0); },
     ];
     void (async () => {
       for (let i = 0; i < SECTIONS; i++) {
-        // Hold each section briefly so the bar can be seen filling.
-        await Promise.all([new Promise((r) => setTimeout(r, hash ? 20 : 170)), jobs[i]()]);
+        // Hold each section briefly so the bar can be seen filling. A part that fails must not stop the rest.
+        const job = Promise.resolve().then(jobs[i]).catch((e) => console.warn(`section ${i + 1} did not load:`, e));
+        await Promise.all([new Promise((r) => setTimeout(r, hash ? 20 : 170)), job]);
         if (stopped) return;
         setLit(i + 1);
       }
@@ -216,8 +222,8 @@ export function Terminal() {
       return;
     }
     globe.focusOn(focusId);
-    if (ground && globe.pulse) globe.go("ground", { az: 0.5, el: 0.75, dist: 1.25 }); else globe.go("object");
-  }, [globe, focusId, ground, inDemo]);
+    if (ground && located && globe.pulse) globe.go("ground", { az: 0.5, el: 0.75, dist: 1.25 }); else globe.go("object");
+  }, [globe, focusId, ground, located, inDemo]);
 
   useEffect(() => {
     if (!globe || step === null) return;
@@ -339,7 +345,6 @@ export function Terminal() {
   };
   const toggle = (set: (f: (v: boolean) => boolean) => void) => () => { snd.relay(); set((v) => !v); };
   const stale = !!feed && (!feed.updatedAt || now.getTime() - Date.parse(feed.updatedAt) > STALE_MS);
-  const located = selected && stage(selected, now) === "located";
 
   return (
     <div id="terminal" data-state={inDemo ? "demo" : phase === "ready" ? "ready" : "loading"} className={still ? "still" : ""}>
@@ -351,7 +356,7 @@ export function Terminal() {
             ref={(el) => { if (el) labels.current.set(String(i.norad), el); else labels.current.delete(String(i.norad)); }}>{i.name}</span>
         ))}
         <span className="pulse" style={{ display: "none" }} ref={pulseLabel}>
-          {inDemo ? "10:01 UTC" : selected?.fall ? `Most likely, ± ${span(selected.fall.marginH)}` : ""}
+          {inDemo ? "10:01 UTC" : located && selected.fall ? `Most likely, ± ${span(selected.fall.marginH)}` : ""}
         </span>
       </div>
 
@@ -361,11 +366,11 @@ export function Terminal() {
         {!inDemo && feed?.updatedAt && <p id="tag" className={stale ? "stale" : ""}><span>Last updated </span>{ago(feed.updatedAt, now)}</p>}
       </header>
 
-      <LeftBar open={panel === "left"} items={items} failed={failed} now={now} selected={picked} filter={filter} showBurn={showBurn}
+      <LeftBar open={panel === "left"} items={items} failed={failed} stale={stale} updatedAt={feed?.updatedAt ?? null} leftOut={feed?.leftOut ?? 0} now={now} selected={picked} filter={filter} showBurn={showBurn}
         onFilter={(f) => { snd.relay(); setFilter(f); }} onBurn={toggle(setShowBurn)} onPick={select}
         onHome={() => { snd.relay(); setPanel(null); deselect(); }} />
       <RightBar open={panel === "right"} onBack={() => { snd.relay(); setDetail(null); }}
-        detail={detail === "how" ? <HowItWorks /> : detail === "calculation" && located ? <Calculation item={selected} /> : null}
+        detail={detail === "how" ? <HowItWorks /> : detail === "calculation" && located ? <Calculation item={selected} now={now} /> : null}
         item={selected} now={now} dial={dial} dialEnd={selected ? dialEnd(selected, now) : 0} hint={hint} onDial={onDial}
         onDialPress={() => { if (!selected) showHint(); }}
         sound={sound} still={still} old={old} onSound={() => { changeSound(!sound); snd.relay(); }} onStill={toggle(setStill)} onOld={toggle(setOld)}

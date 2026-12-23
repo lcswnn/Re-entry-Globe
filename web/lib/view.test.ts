@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { NOW as now, item, iss, starlink } from "@/test/items";
-import { ago, levelOf, oneDecimalPct, ownerName, place, span, stage, timing } from "./view";
+import { ago, chancesNow, levelOf, oneDecimalPct, ownerName, place, span, stage, timing } from "./view";
 
 test("levels", () => {
   expect([0.0099, 0.01, 0.0499, 0.05].map(levelOf)).toEqual([0, 1, 1, 2]);
@@ -12,6 +12,8 @@ test("stage", () => {
   expect(stage(item({ highInHours: -0.01 }), now)).toBe("overdue");
   expect(stage(item({ marginH: 20, highInHours: -1 }), now)).toBe("overdue");
   expect(stage(iss, now)).toBe("no_prediction");
+  expect(stage(item({ inHours: -1, highInHours: 3 }), now)).toBe("passed");
+  expect(stage(item({ inHours: -1, highInHours: 13, marginH: 13 }), now)).toBe("too_early");
 });
 
 test("timing in words", () => {
@@ -45,4 +47,20 @@ test("places, owners and ages", () => {
   expect(ago("2026-12-23T17:48:00Z", now)).toBe("12 min ago");
   expect(ago("2026-12-23T17:00:00Z", now)).toBe("60 min ago");
   expect(ago("2026-12-23T18:00:05Z", now)).toBe("just now");
+});
+
+test("falls whose time has passed no longer count", () => {
+  const at = (min: number) => new Date(now.getTime() + min * 60_000).toISOString();
+  const { fall } = item({ fall: {
+    chances: [{ id: "A", name: "Alpha", p: 0.3 }, { id: "B", name: "Beta", p: 0.2 }],
+    moments: [[at(-10), "A", 0.25], [at(0), null, 0.25], [at(10), "A", 0.05], [at(10), "B", 0.2], [at(20), null, 0.25]],
+  } });
+  const got = chancesNow(fall!, now);
+  expect(got.map((c) => c.name)).toEqual(["Beta", "Alpha"]);
+  expect(got.map((c) => +c.p.toFixed(6))).toEqual([0.4, 0.1]);
+});
+
+test("without times, the saved chances are used as they are", () => {
+  const { fall } = item({ fall: { chances: [{ id: "A", name: "Alpha", p: 0.3 }] } });
+  expect(chancesNow(fall!, now)).toEqual(fall!.chances);
 });

@@ -143,3 +143,10 @@ def test_a_role_granted_access_by_mistake_still_sees_no_rows(rows, saved):
     assert rows("select * from objects") == [] and rows("select * from predictions") == []
     rows("set role web")
     assert len(rows("select * from predictions")) == 1
+
+
+def test_schema_upgrades_a_database_made_before_the_later_columns(rows, saved, schema_sql):
+    rows("alter table objects drop column last_check; alter table runs drop column left_out;"
+         "alter table current_paths drop column moments")
+    rows(schema_sql)
+    assert rows("select last_check from objects") == [{"last_check": "predicted"}]

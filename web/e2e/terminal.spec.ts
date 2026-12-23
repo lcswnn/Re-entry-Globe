@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { card, enter, feedOf, iss, noSideways, pick, serve, usual } from "./helpers";
+import { card, enter, feedOf, iss, located, noSideways, passed, pick, serve, usual } from "./helpers";
 
 test("loading fills 12 sections, then offers POWER ON", async ({ page }) => {
   await serve(page);
@@ -70,7 +70,81 @@ test("the filters choose what is listed", async ({ page }) => {
 
 test("nothing due to fall points to the demo", async ({ page }) => {
   await enter(page, feedOf([iss()]));
-  await expect(page.getByText("Nothing is due to fall in the next 30 days. Play the demo to see how it works.")).toBeVisible();
+  await expect(page.getByText("Nothing we track is predicted to fall in the next 30 days. Play the demo to see how it works.")).toBeVisible();
+});
+
+test("objects that could not be predicted are mentioned", async ({ page }) => {
+  await enter(page, { ...feedOf([iss()]), leftOut: 2 });
+  await expect(page.getByText("2 objects could not be predicted.")).toBeVisible();
+});
+
+test("old or missing data never reads as nothing falling", async ({ page }) => {
+  await enter(page, feedOf([iss()], 72));
+  await expect(page.locator("#left")).toContainText("No current predictions. Last updated 3 days ago.");
+  await expect(page.locator("#left")).not.toContainText("Nothing");
+});
+
+test("a database that has never been filled says so", async ({ page }) => {
+  await enter(page, { items: [], updatedAt: null, stale: true, leftOut: 0 });
+  await expect(page.locator("#left")).toContainText("No current predictions.");
+  await expect(page.locator("#left")).not.toContainText("Nothing");
+});
+
+test("the card says how old its prediction is", async ({ page }) => {
+  await enter(page);
+  await pick(page, "SL-3 R/B");
+  await expect(card(page)).toContainText("Predicted 60 min ago.");
+  await expect(card(page)).not.toContainText("could not be used");
+});
+
+test("a prediction that could not be renewed is marked", async ({ page }) => {
+  const old = located();
+  await enter(page, feedOf([{ ...old, fall: { ...old.fall!, outdated: true } }]));
+  await pick(page, "SL-3 R/B");
+  await expect(card(page)).toContainText("The newest orbit could not be used, so this may be out of date.");
+});
+
+test("once the likeliest moment has passed, no spot or percentage is shown", async ({ page }) => {
+  await enter(page, feedOf([passed()]));
+  await expect(page.getByRole("list")).not.toContainText("5% or more");
+  await pick(page, "SL-3 R/B");
+  const c = card(page);
+  await expect(c).toContainText("Could be falling now");
+  await expect(c).toContainText("The likeliest moment has passed");
+  await expect(page.locator("output")).toContainText("It could be falling now.");
+  for (const gone of ["%", "°", "See likely spot", "Show the calculation"]) await expect(c).not.toContainText(gone);
+  await expect(page.locator("#labels .pulse")).toBeHidden();
+});
+
+test("the label is beside every prediction shown", async ({ page }) => {
+  const advice = "Educational estimate. Not aviation advice.";
+  await enter(page);
+  await expect(page.locator("#left")).toContainText(advice);
+  await pick(page, "SL-3 R/B");
+  await page.getByRole("button", { name: "Show the calculation" }).click();
+  await expect(page.locator("#right")).toContainText(advice);
+});
+
+test("a font and a globe that fail to download do not stop the terminal", async ({ page }) => {
+  await serve(page);
+  // The globe's code is the script that draws with WebGL.
+  await page.route(/\.(woff2|ttf)$/, (r) => r.abort());
+  await page.route("**/_next/static/chunks/*.js", async (r) => {
+    const got = await r.fetch();
+    return (await got.text()).includes("WebGLRenderer") ? r.abort() : r.fulfill({ response: got });
+  });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Enter without sound" }).click();
+  await expect(page.getByText("This browser can't draw the globe. The list still works.")).toBeVisible();
+  await pick(page, "SL-3 R/B");
+  await expect(card(page)).toContainText("San Francisco Oceanic");
+});
+
+test("a feed that never answers is given up on", async ({ page }) => {
+  await page.route("**/api/objects", () => {}); // left hanging
+  await page.goto("/");
+  await page.getByRole("button", { name: "Enter without sound" }).click({ timeout: 20_000 });
+  await expect(page.getByText("Live objects could not be loaded.")).toBeVisible();
 });
 
 test("the time dial needs an object first", async ({ page }) => {

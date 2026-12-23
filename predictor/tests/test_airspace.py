@@ -48,3 +48,17 @@ def test_places_in_no_region_count_for_none():
     nowhere = next((x, y) for y in range(-89, 90) for x in range(-180, 180, 5) if AIR.find(x, y) is None)
     c = AIR.chances(falls_at([nowhere, (-3.7, 40.4)]))
     assert [(x.id, x.p) for x in c] == [("LECM", .5)]
+
+
+def test_moments_say_when_each_airspace_could_be_hit():
+    lon, lat = np.array([(-3.7, 40.4)] * 3 + [(2.2, 41.4)]).T
+    falls = Falls(np.array([1.01, 1.02, 1.3, 1.3]), lon, lat, Spot(1.01, -3.7, 40.4), 1, 1.3, 0.15)
+    got = AIR.moments(falls)
+    assert [(round(m.hours, 3), m.id, m.share) for m in got] == [
+        (1.167, "LECM", .5), (1.333, "LECB", .25), (1.333, "LECM", .25)]
+
+
+def test_moments_include_falls_outside_every_airspace():
+    nowhere = next((x, y) for y in range(-89, 90) for x in range(-180, 180, 5) if AIR.find(x, y) is None)
+    [m] = AIR.moments(falls_at([nowhere]))
+    assert (m.id, m.share) == (None, 1)

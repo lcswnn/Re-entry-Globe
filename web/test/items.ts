@@ -17,7 +17,7 @@ export function item({ inHours = 6, marginH = 4, highInHours = inHours + marginH
     ...rest,
     fall: {
       nominalAt: hours(inHours), lowAt: hours(highInHours - 2 * marginH), highAt: hours(highInHours), marginH,
-      lon: -3.7, lat: 40.4, chances: [], path: [], track: [], madeAt: hours(-1), ...fall,
+      lon: -3.7, lat: 40.4, chances: [], path: [], track: [], moments: [], madeAt: hours(-1), outdated: false, ...fall,
     },
   };
 }
@@ -32,4 +32,4 @@ export const starlink: Item = {
   orbit: { epoch: "2026-12-23T12:00:00Z", meanMotion: 16.1, ndot: 0.004, inc: 53.03, raan: 20, argp: 90, meanAnom: 200 },
 };
 
-export const feed = (items: Item[], over: Partial<Feed> = {}): Feed => ({ items, updatedAt: hours(-1), stale: false, ...over });
+export const feed = (items: Item[], over: Partial<Feed> = {}): Feed => ({ items, updatedAt: hours(-1), stale: false, leftOut: 0, ...over });

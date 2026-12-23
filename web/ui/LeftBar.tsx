@@ -1,5 +1,5 @@
 import type { Item } from "@/lib/types";
-import { LEVEL_WORDS, levelOf, stage, timing } from "@/lib/view";
+import { ADVICE, LEVEL_WORDS, ago, chancesNow, levelOf, stage, timing } from "@/lib/view";
 import { LevelMark } from "./pixels";
 
 export type Filter = "all" | "stage" | "satellite";
@@ -11,7 +11,7 @@ export const isShown = (item: Item, filter: Filter, showBurn: boolean) =>
 
 function Row({ item, now, selected, onPick }: { item: Item; now: Date; selected: boolean; onPick: () => void }) {
   const s = stage(item, now);
-  const top = s === "located" ? item.fall!.chances[0] : undefined;
+  const top = s === "located" ? chancesNow(item.fall!, now)[0] : undefined;
   return (
     <li>
       <button aria-pressed={selected} onClick={onPick}>
@@ -28,12 +28,12 @@ function Row({ item, now, selected, onPick }: { item: Item; now: Date; selected:
 }
 
 interface Props {
-  open: boolean; items: Item[]; failed: boolean; now: Date; selected: number | null;
+  open: boolean; items: Item[]; failed: boolean; stale: boolean; updatedAt: string | null; leftOut: number; now: Date; selected: number | null;
   filter: Filter; showBurn: boolean;
   onFilter: (f: Filter) => void; onBurn: () => void; onPick: (norad: number) => void; onHome: () => void;
 }
 
-export function LeftBar({ open, items, failed, now, selected, filter, showBurn, onFilter, onBurn, onPick, onHome }: Props) {
+export function LeftBar({ open, items, failed, stale, updatedAt, leftOut, now, selected, filter, showBurn, onFilter, onBurn, onPick, onHome }: Props) {
   const shown = items.filter((i) => isShown(i, filter, showBurn));
   const falling = items.some((i) => i.kind === "stage" || i.kind === "satellite");
   return (
@@ -43,11 +43,18 @@ export function LeftBar({ open, items, failed, now, selected, filter, showBurn, 
         {FILTERS.map(([f, label]) => <button key={f} aria-pressed={filter === f} onClick={() => onFilter(f)}>{label}</button>)}
       </div>
       {failed && <p className="empty">Live objects could not be loaded. Play the demo while we retry.</p>}
-      {!failed && !falling && <p className="empty">Nothing is due to fall in the next 30 days. Play the demo to see how it works.</p>}
+      {!failed && !falling && (
+        <p className="empty">
+          {stale ? `No current predictions.${updatedAt ? ` Last updated ${ago(updatedAt, now)}.` : ""}`
+            : "Nothing we track is predicted to fall in the next 30 days."} Play the demo to see how it works.
+        </p>
+      )}
       {falling && !shown.length && <p className="empty">Nothing of this kind right now.</p>}
       <ul id="list">
         {shown.map((i) => <Row key={i.norad} item={i} now={now} selected={i.norad === selected} onPick={() => onPick(i.norad)} />)}
       </ul>
+      {!failed && !stale && leftOut > 0 && <p className="note">{leftOut === 1 ? "1 object" : `${leftOut} objects`} could not be predicted.</p>}
+      {falling && <p className="note">{ADVICE}</p>}
       <button id="burn" aria-pressed={showBurn} onClick={onBurn}>{showBurn ? "Hide" : "Show"} objects designed to burn up</button>
       <button id="home" onClick={onHome}>Whole Earth view</button>
     </aside>

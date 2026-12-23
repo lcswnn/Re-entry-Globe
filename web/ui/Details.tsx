@@ -1,18 +1,18 @@
 // What the right bar shows in place of its tools.
 import { BACKTEST } from "@/lib/results";
 import type { Item } from "@/lib/types";
-import { LEVEL_WORDS, RUNS, levelOf, oneDecimalPct } from "@/lib/view";
+import { ADVICE, LEVEL_WORDS, RUNS, chancesNow, levelOf, oneDecimalPct } from "@/lib/view";
 
 const LISTED = 8;
 
-export function Calculation({ item }: { item: Item }) {
-  const chances = item.fall?.chances ?? [];
+export function Calculation({ item, now }: { item: Item; now: Date }) {
+  const chances = item.fall ? chancesNow(item.fall, now) : [];
   const rest = chances.slice(LISTED).reduce((sum, c) => sum + c.p, 0);
   const none = Math.max(0, 1 - chances.reduce((sum, c) => sum + c.p, 0));
   return (
     <>
       <h2>Chance over each airspace</h2>
-      <p>The model simulated {RUNS.toLocaleString("en-GB")} falls of {item.name}, each with slightly different drag. An airspace&rsquo;s chance is the share that came down over it.</p>
+      <p>The model simulated {RUNS.toLocaleString("en-GB")} falls of {item.name}, each with slightly different drag. An airspace&rsquo;s chance is the share that came down over it. Falls whose time has already passed are not counted.</p>
       <table>
         <tbody>
           {chances.slice(0, LISTED).map((c) => (
@@ -25,6 +25,7 @@ export function Calculation({ item }: { item: Item }) {
       <h2>What the levels mean</h2>
       <p>{LEVEL_WORDS[0]}: white. {LEVEL_WORDS[1]}: amber, from 1%. {LEVEL_WORDS[2]}: red-orange, the level at which the UK considers closing airspace.</p>
       <p>This is the chance of the object coming down there, not the chance of a plane being hit. An OPEN or CLOSE call needs flight data, which will be added later.</p>
+      <p>{ADVICE}</p>
     </>
   );
 }

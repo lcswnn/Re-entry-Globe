@@ -1,6 +1,6 @@
 // Turns an item into what the globe draws: where it is at any moment, and the scene around it when selected.
 import type { Item, Level } from "@/lib/types";
-import { levelOf, stage } from "@/lib/view";
+import { chancesNow, levelOf, stage } from "@/lib/view";
 import { type LonLat, between, periodMs, positionAt } from "./orbit";
 
 const MINUTE = 60_000;
@@ -49,8 +49,8 @@ export function bodyOf(item: Item, now: Date): Body {
 /** Where the time dial ends: the most likely fall, or one lap for an object with no fall to show. */
 export function dialEnd(item: Item, now: Date): number {
   const s = stage(item, now);
-  if (s === "located") return Math.max(now.getTime(), Date.parse(item.fall!.nominalAt));
-  return s === "overdue" ? now.getTime() : now.getTime() + periodMs(item.orbit);
+  if (s === "located") return Date.parse(item.fall!.nominalAt);
+  return s === "overdue" || s === "passed" ? now.getTime() : now.getTime() + periodMs(item.orbit);
 }
 
 /** Dots along a path. With landsAt, the path comes down to the ground there. */
@@ -76,7 +76,8 @@ export function scene(item: Item, now: Date): Scene {
   if (!fall.track.length) return NOTHING;
 
   const lands = Date.parse(fall.nominalAt);
-  const placed: Scene = {
+  const lap = (ms: number) => positionAt(item.orbit, new Date(ms));
+  const placed: Scene = s === "passed" ? { ...NOTHING, dots: dotted(lap, now.getTime(), now.getTime() + periodMs(item.orbit)) } : {
     ...NOTHING,
     dots: dotted(follow(fall.track), Math.max(Date.parse(fall.track[0][0]), lands - FINAL_LAP), lands, lands),
     pulse: [fall.lon, fall.lat],
@@ -94,6 +95,7 @@ export function scene(item: Item, now: Date): Scene {
       return { lon: x, lat: y, weight: (w + (next[3] - w) * (k / FILL)) / peak };
     });
   });
-  const lit = fall.chances.map((c) => ({ id: c.id, level: levelOf(c.p) })).filter((c) => c.level > 0);
+  if (s === "passed") return { ...placed, ribbon };
+  const lit = chancesNow(fall, now).map((c) => ({ id: c.id, level: levelOf(c.p) })).filter((c) => c.level > 0);
   return { ...placed, ribbon, lit };
 }

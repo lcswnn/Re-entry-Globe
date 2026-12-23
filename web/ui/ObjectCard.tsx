@@ -1,7 +1,7 @@
 import type { Ref } from "react";
 import { heightAt, speedAt } from "@/globe/orbit";
 import type { Item } from "@/lib/types";
-import { ADVICE, LEVEL_WORDS, levelOf, oneDecimalPct, ownerName, place, span, stage, timing, utc } from "@/lib/view";
+import { ADVICE, LEVEL_WORDS, ago, chancesNow, levelOf, oneDecimalPct, ownerName, place, span, stage, timing, utc } from "@/lib/view";
 import { PixelText } from "./pixels";
 
 const WHAT: Record<Item["kind"], string> = {
@@ -19,9 +19,10 @@ interface Props {
 export function ObjectCard({ item, now, ground, canFly, ref, onClose, onCalculation, onView }: Props) {
   const { fall } = item;
   const s = stage(item, now);
-  const top = s === "located" ? fall!.chances[0] : undefined;
+  const top = s === "located" ? chancesNow(fall!, now)[0] : undefined;
   const stats: [string, string][] = [];
-  if (fall && s !== "overdue") stats.push(["Estimated re-entry", utc(fall.nominalAt)], ["Margin", `± ${span(fall.marginH)}`]);
+  if (fall && s === "passed") stats.push(["Window ends", utc(fall.highAt)]);
+  if (fall && (s === "located" || s === "too_early")) stats.push(["Estimated re-entry", utc(fall.nominalAt)], ["Margin", `± ${span(fall.marginH)}`]);
   if (s === "located") stats.push(["Most likely spot", place(fall!.lon, fall!.lat)]);
   if (s !== "overdue") {
     stats.push(["Speed", `about ${speedAt(item.orbit, now).toFixed(1)} km/s`], ["Height", `about ${Math.round(heightAt(item.orbit, now) / 5) * 5} km`]);
@@ -38,6 +39,7 @@ export function ObjectCard({ item, now, ground, canFly, ref, onClose, onCalculat
       <h2>{item.name}</h2>
       <p>{WHAT[item.kind]}</p>
       {s === "too_early" && <p className="state"><b>Too early to say where.</b> The margin is still over 12 hours, which is many laps of the Earth.</p>}
+      {s === "passed" && <p className="state"><b>Could be falling now.</b> The likeliest moment has passed, with no fall reported yet. The next update will work out a new time and place.</p>}
       {(s === "overdue" || item.kind === "iss") && <p className="state"><b>{timing(item, now)}</b></p>}
       {top && (
         <div className="call">
@@ -52,7 +54,7 @@ export function ObjectCard({ item, now, ground, canFly, ref, onClose, onCalculat
         </div>
       )}
       <dl>{stats.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
-      {fall && <p className="note">{ADVICE}</p>}
+      {fall && <p className="note">Predicted {ago(fall.madeAt, now)}.{fall.outdated && " The newest orbit could not be used, so this may be out of date."} {ADVICE}</p>}
     </article>
   );
 }

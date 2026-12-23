@@ -87,7 +87,7 @@ def test_one_bad_object_does_not_stop_the_rest(store, rows):
 
 def test_unexpected_trouble_with_one_object_is_contained(store, rows, monkeypatch):
     real = run.simulate
-    monkeypatch.setattr(run, "simulate", lambda orbit, table: 1 / 0 if orbit.norad == 5118 else real(orbit, table))
+    monkeypatch.setattr(run, "simulate", lambda orbit, table, **k: 1 / 0 if orbit.norad == 5118 else real(orbit, table, **k))
     result = run_once(store, feed(), NOW)
     assert result.status == "partial" and result.saved == 2 and "division" in result.skipped[5118]
     assert rows("select * from objects where norad = 5118") == []
@@ -134,3 +134,53 @@ def test_does_not_run_again_within_two_hours(store, rows):
     f = feed()
     assert main(store, f, now + timedelta(minutes=119)) == 0
     assert f.asked == [] and len(rows("select * from runs")) == 1
+
+
+def slower(rate):
+    """The SL-3 rocket body with a new, slower rate of decay."""
+    return {DECAYING_URL: feed().files[DECAYING_URL].replace(".905089E-2", rate)}
+
+
+@pytest.mark.parametrize("rate", [".13E-2", ".1E-4"])  # 38 days, and beyond what is simulated
+def test_an_object_no_longer_due_is_withdrawn(store, rows, rate):
+    run_once(store, feed(), NOW)
+    assert run_once(store, feed(slower(rate)), NOW + timedelta(hours=3)).status == "ok"
+    assert rows("select last_check from objects where norad = 5118") == [{"last_check": "not_due"}]
+    assert len(rows("select * from predictions where norad = 5118")) == 1  # kept for the record
+    run_once(store, feed(), NOW + timedelta(hours=6))
+    assert rows("select last_check from objects where norad = 5118") == [{"last_check": "predicted"}]
+
+
+def test_an_object_that_can_no_longer_be_predicted_is_marked(store, rows):
+    run_once(store, feed(), NOW)
+    run_once(store, feed(slower("-.905089E-2")), NOW + timedelta(hours=3))
+    assert rows("select last_check from objects where norad = 5118") == [{"last_check": "unusable"}]
+    assert rows("select left_out from runs order by id") == [{"left_out": 0}, {"left_out": 1}]
+
+
+def test_a_run_that_could_predict_nothing_is_a_failure(store, rows, monkeypatch):
+    monkeypatch.setattr(run, "simulate", lambda *a, **k: 1 / 0)
+    result = run_once(store, feed(), NOW)
+    assert (result.status, result.saved, len(result.skipped)) == ("failed", 0, 3)
+    assert rows("select status from runs") == [{"status": "failed"}]
+
+
+def test_falls_before_now_are_not_counted(store, rows):
+    fast = feed({DECAYING_URL: feed().files[DECAYING_URL].replace(".905089E-2", ".5E-1")})
+    run_once(store, fast, NOW)
+    [first] = rows("select nominal_at from predictions where norad = 5118")
+    later = first["nominal_at"]
+    run_once(store, fast, later)  # the same orbit, read again at the most likely moment
+    p = rows("select * from predictions where norad = 5118 order by id")[-1]
+    assert p["low_at"] >= later and p["nominal_at"] > later
+    [c] = rows("select path, track, moments from current_paths where norad = 5118")
+    end = lambda row: datetime.fromisoformat(row[0])
+    assert end(c["path"][0]) >= later - timedelta(seconds=1)
+    assert abs(end(c["track"][-1]) - p["nominal_at"]) < timedelta(seconds=2)
+    assert all(end(m) > later for m in c["moments"])
+    assert sum(m[2] for m in c["moments"]) == pytest.approx(1, abs=1e-3)
+    by_id = {}
+    for _, airspace, share in c["moments"]:
+        by_id[airspace] = by_id.get(airspace, 0) + share
+    for chance in p["chances"]:
+        assert by_id[chance["id"]] == pytest.approx(chance["p"], abs=1e-3)

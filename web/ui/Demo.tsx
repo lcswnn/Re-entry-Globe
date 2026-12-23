@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { STEPS } from "@/demo/steps";
 import { HINDCAST } from "@/lib/results";
-import { levelOf, oneDecimalPct } from "@/lib/view";
+import { ADVICE, levelOf, oneDecimalPct } from "@/lib/view";
 import { PixelText } from "./pixels";
 import * as snd from "./sound";
 
@@ -36,7 +36,7 @@ function Model() {
   return (
     <>
       <PixelText text={oneDecimalPct(top)} level={levelOf(top)} />
-      <p>Run on the last orbit published before 08:00 UTC that day. Chance it falls there: Spain {oneDecimalPct(spain)}, France {oneDecimalPct(france)}. Its full OPEN or CLOSE call arrives when flight data is added.</p>
+      <p>Run on the last orbit published before 08:00 UTC that day, when the stage was still up. Chance it falls there: Spain {oneDecimalPct(spain)}, France {oneDecimalPct(france)}. Its full OPEN or CLOSE call arrives when flight data is added. {ADVICE}</p>
     </>
   );
 }

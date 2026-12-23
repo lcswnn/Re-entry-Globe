@@ -20,7 +20,7 @@ export function located(over: Partial<Item> = {}): Item {
     fall: {
       nominalAt: iso(lands), lowAt: iso(now + 4 * HOUR), highAt: iso(now + 8 * HOUR), marginH: 2, lon, lat, madeAt: iso(now - HOUR),
       chances: [{ id: "KZAK", name: "San Francisco Oceanic", p: 0.0953 }, { id: "NTTT", name: "Tahiti", p: 0.021 }, { id: "LECM", name: "Madrid", p: 0.004 }],
-      track, path,
+      track, path, moments: [], outdated: false,
     }, ...over,
   };
 }
@@ -34,10 +34,16 @@ export function overdue(): Item {
   const base = located({ norad: 777, name: "LATE R/B" });
   return { ...base, fall: { ...base.fall!, nominalAt: iso(now - 5 * HOUR), lowAt: iso(now - 8 * HOUR), highAt: iso(now - 2 * HOUR) } };
 }
+/** Its likeliest moment was an hour ago, and its window is still open. */
+export function passed(): Item {
+  const now = Date.now();
+  const base = located();
+  return { ...base, fall: { ...base.fall!, nominalAt: iso(now - HOUR), lowAt: iso(now - 2 * HOUR), highAt: iso(now + 2 * HOUR) } };
+}
 export const iss = (): Item => ({ norad: 25544, name: "ISS (ZARYA)", kind: "iss", owner: "ISS", launched: "1998-11-20", rcs: 399, fall: null, orbit: orbit({ meanMotion: 15.498, ndot: 0.0001, inc: 51.6 }) });
 export const starlink = (): Item => ({ norad: 44748, name: "STARLINK-1043", kind: "burns_up", owner: "US", launched: "2019-11-11", rcs: null, fall: null, orbit: orbit({ inc: 53 }) });
 
-export const feedOf = (items: Item[], hoursOld = 1): Feed => ({ items, updatedAt: iso(Date.now() - hoursOld * HOUR), stale: hoursOld > 6 });
+export const feedOf = (items: Item[], hoursOld = 1): Feed => ({ items, updatedAt: iso(Date.now() - hoursOld * HOUR), stale: hoursOld > 6, leftOut: 0 });
 export const usual = () => feedOf([located(), tooEarly(), iss(), starlink()]);
 
 export async function serve(page: Page, feed: Feed | null = usual()) {

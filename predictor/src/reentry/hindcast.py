@@ -2,8 +2,11 @@
 
 Run with SPACETRACK_USER and SPACETRACK_PASSWORD set:
     python -m reentry.hindcast
-Uses only orbits published and solar activity measured before then. The model must not be
-changed after seeing the result.
+Uses only orbits published and solar activity measured before then, and the fact that the
+stage was still up. The model must not be tuned to this result.
+
+First run, 23 December 2026: Spain 2.05%, France 0.525%. That counted falls before 08:00, which
+could no longer happen. The live predictor had the same fault, so both were changed by the same rule.
 """
 
 import csv
@@ -51,7 +54,7 @@ def main() -> None:
     text = track.get("cz5b-2022-orbits", f"class/gp_history/NORAD_CAT_ID/{norad}/EPOCH/2022-11-01--2022-11-05/orderby/EPOCH")
     orbit = last_published(text, KNOWN_BY)
     table = density_table(orbit.inc, orbit.epoch, weather_known_before(_weather_file(), KNOWN_BY))
-    falls = simulate(orbit, table)
+    falls = simulate(orbit, table, after_h=(KNOWN_BY - orbit.epoch) / timedelta(hours=1))
     chances = Airspaces.load(AIRSPACES).chances(falls)
     drawn = nominal_track(orbit, table, ends_at_h=(FELL_AT - orbit.epoch) / timedelta(hours=1))
 

@@ -323,7 +323,7 @@ expect((await getFeed(sevenHoursAfterLastRun)).stale).toBe(true);
   - The card shows the highest airspace chance, level in words, estimated re-entry, margin and the educational label, with "Unknown" for missing size and mass.
   - A `too_early` card says "Too early to say where" and shows no percentage or coordinates.
   - "Show objects designed to burn up" reveals Starlinks; the ISS card says "Not falling".
-  - With no objects: "Nothing is due to fall in the next 30 days. Play the demo to see how it works."
+  - With no objects: "Nothing we track is predicted to fall in the next 30 days. Play the demo to see how it works."
   - Dragging the time dial with nothing selected shows "Pick an object first" and leaves the marker at the start.
   - How it works states the method, sources, licences and backtest figures.
   - Everything works by keyboard; no sideways scrolling at 360 px.

@@ -138,14 +138,28 @@ def _problem(orbit: Orbit) -> str | None:
 
 
 def simulate(orbit: Orbit, table: DensityTable, runs: int = 4000, seed: int = 1,
-             sigma: float = SIGMA, drag: float | None = None) -> Falls | Skipped:
+             sigma: float = SIGMA, drag: float | None = None, after_h: float = 0) -> Falls | Skipped:
+    """Simulate many falls. With after_h, the object is taken to be still up that many hours after its
+    orbit's epoch, so falls before then are replaced by later ones, and the middle one is the most likely.
+    Once the whole window has passed, nothing is replaced: the object has most likely fallen.
+    """
     if reason := _problem(orbit):
         return Skipped(reason)
     d = _descend(orbit, table, drag or _measured_drag(orbit, table))
     if d.seconds[-1] > LONGEST_DAYS * 86400:
         return NotDue(f"not due within {LONGEST_DAYS} days")
-    factor = np.exp(np.random.default_rng(seed).normal(0, sigma, runs))
+    rng = np.random.default_rng(seed)
+    factor = np.exp(rng.normal(0, sigma, runs))
     factor[0] = 1
+    nominal_h = d.seconds[-1] / 3600
+    if after_h <= np.percentile(nominal_h / factor, 97.5):
+        kept = factor[nominal_h / factor > after_h]
+        if len(kept) < runs:
+            while len(kept) < runs:
+                more = np.exp(rng.normal(0, sigma, runs))
+                kept = np.append(kept, more[nominal_h / more > after_h])
+            factor = kept[:runs]
+            factor[0] = np.median(factor)
     seconds = d.seconds[-1] / factor
     lon, lat = _place(orbit, seconds, d.turned[-1] / factor, d.drifted[-1] / factor)
     hours = seconds / 3600

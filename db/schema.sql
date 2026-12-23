@@ -47,6 +47,15 @@ create table if not exists current_paths (
   track          jsonb not null          -- [[time, lon, lat, alt_km]]
 );
 
+-- Added after the first version, so that applying this file again upgrades an older database.
+-- last_check: what the newest run made of the object. A prediction is only current if it says 'predicted'.
+alter table objects add column if not exists last_check text not null default 'predicted'
+  check (last_check in ('predicted', 'not_due', 'unusable'));
+-- left_out: how many tracked objects that run could not predict.
+alter table runs add column if not exists left_out integer not null default 0;
+-- moments: [[time, airspace id or null, share of falls in the 10 minutes before]]
+alter table current_paths add column if not exists moments jsonb not null default '[]';
+
 -- A saved prediction is never changed, not even by the database owner.
 create or replace function predictions_are_permanent() returns trigger language plpgsql as $$
 begin

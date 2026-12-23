@@ -129,3 +129,24 @@ def test_stretched_orbit_is_skipped():
     got = simulate(replace(SL3, ecc=0.0101), TABLE)
     assert isinstance(got, Skipped) and "stretched" in got.reason
     assert not isinstance(simulate(replace(SL3, ecc=0.0099), TABLE), Skipped)
+
+
+def test_falls_already_ruled_out_are_left_out():
+    """If it is still up at the middle of the window, the earlier half of the falls cannot have happened."""
+    after = FALLS.nominal.hours
+    still_up = simulate(SL3, TABLE, after_h=after)
+    assert len(still_up.hours) == 4000 and still_up.hours.min() > after
+    assert after <= still_up.low_h < still_up.nominal.hours < still_up.high_h
+    assert still_up.nominal.hours == pytest.approx(np.median(still_up.hours), rel=1e-3)
+    later = FALLS.hours[FALLS.hours > after]
+    assert np.median(still_up.hours) == pytest.approx(np.median(later), rel=0.01)
+
+
+def test_nothing_changes_while_every_fall_is_still_possible():
+    same = simulate(SL3, TABLE, after_h=1)
+    assert (same.hours == FALLS.hours).all() and same.nominal == FALLS.nominal
+
+
+def test_after_the_window_the_whole_prediction_stands():
+    """So the site can say it is expected to have fallen, rather than keep moving the window."""
+    assert (simulate(SL3, TABLE, after_h=FALLS.high_h + 1).hours == FALLS.hours).all()

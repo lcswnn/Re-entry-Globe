@@ -66,3 +66,16 @@ test("overdue with no known place shows nothing on the map", () => {
   const s = scene(item({ marginH: 13, highInHours: -1 }), NOW);
   expect(s).toEqual({ pulse: null, lit: [], ribbon: [], dots: [] });
 });
+
+test("once the likeliest moment has passed, no spot or airspace is singled out", () => {
+  const s = scene(falling, new Date(now + 3 * 3600_000));
+  expect(s).toMatchObject({ pulse: null, lit: [] });
+  expect(s.ribbon.length).toBeGreaterThan(100);
+  expect(s.dots.every((d) => d.height === 1)).toBe(true);
+});
+
+test("airspaces light up by the falls still possible", () => {
+  const moments: [string, string | null, number][] = [[iso(30), "A", 0.06], [iso(90), "B", 0.02], [iso(120), null, 0.42], [iso(200), null, 0.5]];
+  const s = scene({ ...falling, fall: { ...falling.fall!, moments } }, new Date(now + 60 * 60000));
+  expect(s.lit).toEqual([{ id: "B", level: 1 }]);
+});

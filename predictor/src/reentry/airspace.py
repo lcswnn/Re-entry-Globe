@@ -18,6 +18,14 @@ class Chance:
     p: float
 
 
+@dataclass(frozen=True)
+class Moment:
+    """The share of falls over one airspace (None for none) in the 10 minutes ending at `hours`."""
+    hours: float
+    id: str | None
+    share: float
+
+
 class Airspaces:
     """Regions are kept smallest first, so where they overlap the first match is the smallest."""
 
@@ -48,3 +56,10 @@ class Airspaces:
         found = Counter(self._regions(falls.lon, falls.lat).tolist())
         found.pop(-1, None)
         return [Chance(self._ids[i], self._names[i], n / len(falls.lon)) for i, n in found.most_common()]
+
+    def moments(self, falls: Falls) -> list[Moment]:
+        """The same chances split by time, so that falls can be ruled out as their time passes."""
+        ends = np.ceil(falls.hours * 6).astype(int)
+        found = Counter(zip(ends.tolist(), self._regions(falls.lon, falls.lat).tolist()))
+        return [Moment(end / 6, None if i < 0 else self._ids[i], n / len(falls.lon))
+                for (end, i), n in sorted(found.items(), key=lambda f: (f[0][0], self._ids[f[0][1]] if f[0][1] >= 0 else ""))]

@@ -35,9 +35,12 @@ class RunResult:
 
 def _predict(store: Store, run_id: int, orbit: Orbit, entry: CatalogEntry | None, kind: str,
              weather: SpaceWeather, air: Airspaces, now: datetime) -> str | None:
-    """Save one object's prediction. Returns why not, "" if it is simply not due yet, or None when saved."""
+    """Save one object's prediction. Returns why not, "" if it is simply not due yet, or None when saved.
+
+    The catalogue has not reported a fall, so the object is taken to be still up now.
+    """
     table = density_table(orbit.inc, orbit.epoch, weather)
-    falls = simulate(orbit, table)
+    falls = simulate(orbit, table, after_h=(now - orbit.epoch) / timedelta(hours=1))
     if isinstance(falls, NotDue):
         return ""
     if isinstance(falls, Skipped):
@@ -46,11 +49,11 @@ def _predict(store: Store, run_id: int, orbit: Orbit, entry: CatalogEntry | None
         return ""
     placeable = falls.margin_h <= PLACEABLE_MARGIN_H
     path = possible_path(orbit, table, falls) if placeable else []
-    track = nominal_track(orbit, table) if placeable else []
+    track = nominal_track(orbit, table, ends_at_h=falls.nominal.hours) if placeable else []
     with store.together():
         store.save_object(orbit, entry, kind)
         prediction = store.save_prediction(run_id, orbit, weather, falls, air.chances(falls))
-        store.save_path(orbit.norad, orbit, prediction, path, track)
+        store.save_path(orbit.norad, orbit, prediction, path, track, air.moments(falls) if placeable else [])
     return None
 
 
@@ -81,6 +84,7 @@ def run_once(store: Store, fetch: Callable[[str], str], now: datetime) -> RunRes
             store.mark_decayed(norad, entry.decayed)
 
     air = Airspaces.load(AIRSPACES)
+    not_due = 0
     for orbit in orbits:
         entry = catalog.get(orbit.norad)
         kind = classify(orbit, entry)
@@ -97,11 +101,16 @@ def run_once(store: Store, fetch: Callable[[str], str], now: datetime) -> RunRes
             result.saved += 1
         elif problem:
             result.skipped[orbit.norad] = problem
+            store.mark_check(orbit.norad, "unusable")
+        else:
+            not_due += 1
+            store.mark_check(orbit.norad, "not_due")
 
     notes += [f"{norad}: {reason}" for norad, reason in result.skipped.items()]
-    result.status = "partial" if notes else "ok"
+    nothing_worked = result.skipped and not result.saved and not not_due
+    result.status = "failed" if nothing_worked else "partial" if notes else "ok"
     result.note = "; ".join(notes)
-    store.finish_run(run_id, result.status, result.note)
+    store.finish_run(run_id, result.status, result.note, len(result.skipped))
     return result
 
 

@@ -39,7 +39,7 @@ describe.skipIf(!url)("getFeed", () => {
     await object(1);
     await predict(1, { madeAt: at(-4), nominal: 9 });
     const id = await predict(1);
-    await db.query("insert into current_paths values (1, $1, $2, $3)", [id, '[["2026-12-24T00:00:00Z",1,2,1]]', '[["2026-12-24T00:00:00Z",1,2,80]]']);
+    await db.query("insert into current_paths values (1, $1, $2, $3, $4)", [id, '[["2026-12-24T00:00:00Z",1,2,1]]', '[["2026-12-24T00:00:00Z",1,2,80]]', '[["2026-12-24T00:00:00Z","LECM",1]]']);
     const { items } = await getFeed(T);
     expect(items).toHaveLength(1);
     expect(items[0]).toMatchObject({ norad: 1, name: "OBJECT 1", kind: "stage", owner: "CIS", launched: "1971-04-07", rcs: 6.3 });
@@ -48,6 +48,7 @@ describe.skipIf(!url)("getFeed", () => {
       nominalAt: at(6).toISOString(), lowAt: at(2).toISOString(), highAt: at(10).toISOString(), marginH: 4, lon: 12.5, lat: -7,
       chances: [{ id: "LECM", name: "Madrid", p: 0.04 }], madeAt: at(-1).toISOString(),
       path: [["2026-12-24T00:00:00Z", 1, 2, 1]], track: [["2026-12-24T00:00:00Z", 1, 2, 80]],
+      moments: [["2026-12-24T00:00:00Z", "LECM", 1]], outdated: false,
     });
   });
 
@@ -86,6 +87,32 @@ describe.skipIf(!url)("getFeed", () => {
 
   test("an empty database is an empty, stale feed", async () => {
     await db.query("delete from runs");
-    expect(await getFeed(T)).toEqual({ items: [], updatedAt: null, stale: true });
+    expect(await getFeed(T)).toEqual({ items: [], updatedAt: null, stale: true, leftOut: 0 });
+  });
+
+  const lastCheck = (norad: number, outcome: string) => db.query("update objects set last_check = $2 where norad = $1", [norad, outcome]);
+
+  test("an object found not to be due any more is dropped", async () => {
+    await object(1); await predict(1); await lastCheck(1, "not_due");
+    await object(2); await predict(2);
+    expect((await getFeed(T)).items.map((i) => i.norad)).toEqual([2]);
+  });
+
+  test("an object that could not be predicted again keeps its last prediction, marked, until its window ends", async () => {
+    await object(1); await predict(1); await lastCheck(1, "unusable");
+    expect((await getFeed(T)).items[0].fall?.outdated).toBe(true);
+    expect((await getFeed(at(11))).items).toEqual([]); // its newer orbit shows it had not fallen as expected
+  });
+
+  test("says how many objects the last good run left out", async () => {
+    await db.query("insert into runs (started_at, finished_at, status, left_out) values ($1, $1, 'partial', 4), ($2, $2, 'failed', 9)", [at(1), at(2)]);
+    expect(await getFeed(at(3))).toMatchObject({ leftOut: 4, updatedAt: at(1).toISOString() });
+  });
+
+  test("shared caches may not serve an answer much older than the last update", async () => {
+    const { GET } = await import("@/app/api/objects/route");
+    const age = (await GET()).headers.get("Cache-Control")!;
+    expect(Number(/stale-while-revalidate=(\d+)/.exec(age)![1])).toBeLessThanOrEqual(600);
+    expect(age).toContain("stale-if-error=86400");
   });
 });

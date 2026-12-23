@@ -14,7 +14,10 @@ export interface Fall {
   chances: Chance[]; // highest first
   path: [time: string, lon: number, lat: number, weight: number][];
   track: [time: string, lon: number, lat: number, altKm: number][];
+  /** The share of falls over each airspace (null for none) in the 10 minutes ending at that time. */
+  moments: [time: string, airspace: string | null, share: number][];
   madeAt: string;
+  outdated: boolean; // the newest orbit could not be used, so this could not be renewed
 }
 
 export interface Item {
@@ -24,4 +27,4 @@ export interface Item {
   fall: Fall | null; // null for the ISS and Starlinks
 }
 
-export interface Feed { items: Item[]; updatedAt: string | null; stale: boolean }
+export interface Feed { items: Item[]; updatedAt: string | null; stale: boolean; leftOut: number } // leftOut: tracked objects the last run could not predict

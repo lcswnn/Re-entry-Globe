@@ -1,5 +1,5 @@
 // The wording rules: how predictions are put into words and levels.
-import type { Item, Level } from "./types";
+import type { Chance, Fall, Item, Level } from "./types";
 
 export const WATCH = 0.01;
 export const ACT = 0.05;
@@ -13,12 +13,23 @@ const HOUR = 3600_000;
 
 export const levelOf = (p: number): Level => (p >= ACT ? 2 : p >= WATCH ? 1 : 0);
 
-export type Stage = "no_prediction" | "too_early" | "located" | "overdue";
+export type Stage = "no_prediction" | "too_early" | "located" | "passed" | "overdue";
 
 export function stage({ fall }: Item, now: Date): Stage {
   if (!fall) return "no_prediction";
   if (now.getTime() > Date.parse(fall.highAt)) return "overdue";
-  return fall.marginH > PLACEABLE_MARGIN_H ? "too_early" : "located";
+  if (fall.marginH > PLACEABLE_MARGIN_H) return "too_early";
+  return now.getTime() >= Date.parse(fall.nominalAt) ? "passed" : "located";
+}
+
+/** The chance over each airspace, highest first, counting only falls whose time has not passed. */
+export function chancesNow(fall: Fall, now: Date): Chance[] {
+  const left = fall.moments.filter(([until]) => Date.parse(until) > now.getTime());
+  const total = left.reduce((sum, [, , share]) => sum + share, 0);
+  if (!total) return fall.chances;
+  const over = new Map<string | null, number>();
+  for (const [, id, share] of left) over.set(id, (over.get(id) ?? 0) + share / total);
+  return fall.chances.flatMap((c) => (over.has(c.id) ? [{ ...c, p: over.get(c.id)! }] : [])).sort((a, b) => b.p - a.p);
 }
 
 const trim = (n: number) => String(+n.toFixed(1));
