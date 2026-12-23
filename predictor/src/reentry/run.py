@@ -1,12 +1,13 @@
 """The scheduled job: read the feeds, simulate each tracked object, save the results.
 
 Run with: DATABASE_URL=... python -m reentry.run
+With SPACETRACK_USER and SPACETRACK_PASSWORD set too, it uses the newest orbits from Space-Track.
 """
 
 import os
 import sys
-from collections.abc import Callable
-from dataclasses import dataclass, field
+from collections.abc import Callable, Iterable
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -16,6 +17,7 @@ from .classify import classify
 from .decay import NotDue, Skipped, nominal_track, possible_path, simulate
 from .sources import (CATALOG_URL, DECAYING_URL, ISS_URL, WEATHER_URL, CatalogEntry, Orbit, SourceError, SpaceWeather,
                       fetch, parse_catalog, parse_orbits, parse_space_weather)
+from .spacetrack import Session, newest_orbits
 from .store import Store
 
 AIRSPACES = Path(__file__).parents[3] / "data" / "airspaces.geojson"
@@ -23,7 +25,11 @@ ISS = 25544
 DUE_WITHIN = timedelta(days=30)
 PLACEABLE_MARGIN_H = 12  # with a wider margin it is too early to say where
 KEEP_ORBITS = timedelta(days=10)
-SHORTEST_GAP = timedelta(hours=2)  # CelesTrak: each file at most once per 2 hours
+BETWEEN_RUNS = timedelta(hours=1)  # Space-Track: newest orbits at most once per hour
+BETWEEN_DOWNLOADS = timedelta(hours=2)  # CelesTrak: each file at most once per 2 hours
+
+Fetch = Callable[[str], str]
+Newest = Callable[[Iterable[int]], list[Orbit]]
 
 
 @dataclass
@@ -60,7 +66,29 @@ def _predict(store: Store, run_id: int, orbit: Orbit, entry: CatalogEntry | None
     return None
 
 
-def run_once(store: Store, fetch: Callable[[str], str], now: datetime) -> RunResult:
+def sparing(store: Store, fetch: Fetch, now: datetime) -> Fetch:
+    """Fetch that asks for each file at most once per 2 hours, whether or not it came, and otherwise uses the kept copy."""
+    def get(url: str) -> str:
+        kept = store.download(url)
+        if kept and now - kept[0] < BETWEEN_DOWNLOADS:
+            if kept[1] is None:
+                raise SourceError(f"{url} failed less than 2 hours ago")
+            return kept[1]
+        store.save_download(url, now, None)
+        text = fetch(url)
+        store.save_download(url, now, text)
+        return text
+    return get
+
+
+def _refresh(orbits: list[Orbit], newest: Newest) -> list[Orbit]:
+    """Each orbit, or a newer one if there is one. The listed name stays."""
+    newer = {o.norad: o for o in newest([o.norad for o in orbits])}
+    return [replace(newer[o.norad], name=o.name) if o.norad in newer and newer[o.norad].epoch > o.epoch else o
+            for o in orbits]
+
+
+def run_once(store: Store, fetch: Fetch, now: datetime, newest: Newest | None = None) -> RunResult:
     run_id = store.start_run()
     result = RunResult()
     notes = []
@@ -88,6 +116,7 @@ def run_once(store: Store, fetch: Callable[[str], str], now: datetime) -> RunRes
 
     air = Airspaces.load(AIRSPACES)
     not_due = 0
+    tracked = []
     for orbit in orbits:
         entry = catalog.get(orbit.norad)
         kind = classify(orbit, entry)
@@ -96,6 +125,19 @@ def run_once(store: Store, fetch: Callable[[str], str], now: datetime) -> RunRes
         if kind == "burns_up":
             store.save_object(orbit, entry, kind)
             continue
+        tracked.append(orbit)
+
+    if newest and tracked:
+        for orbit in tracked:
+            store.save_orbit(orbit)  # still helps to measure drag, once a newer one takes its place
+        try:
+            tracked = _refresh(tracked, newest)
+        except SourceError as e:
+            notes.append(str(e))
+
+    for orbit in tracked:
+        entry = catalog.get(orbit.norad)
+        kind = classify(orbit, entry)
         try:
             problem = _predict(store, run_id, orbit, entry, kind, weather, air, now)
         except Exception as e:  # one object must not stop the rest; the reason is recorded
@@ -118,16 +160,20 @@ def run_once(store: Store, fetch: Callable[[str], str], now: datetime) -> RunRes
     return result
 
 
-def main(store: Store, fetch: Callable[[str], str], now: datetime) -> int:
-    last = store.last_run_started()
-    if last and now - last < SHORTEST_GAP:
-        print(f"last run started {last:%Y-%m-%d %H:%M} UTC, less than 2 hours ago; nothing to do")
-        return 0
-    result = run_once(store, fetch, now)
+def main(store: Store, fetch: Fetch, now: datetime, newest: Newest | None = None) -> int:
+    if last := store.last_run():
+        started, status = last
+        gap = BETWEEN_RUNS if status in ("ok", "partial") else BETWEEN_DOWNLOADS  # after trouble, wait longer
+        if now - started < gap:
+            print(f"last run started {started:%Y-%m-%d %H:%M} UTC, less than {gap} ago; nothing to do")
+            return 0
+    result = run_once(store, sparing(store, fetch, now), now, newest)
     print(f"{result.status}: {result.saved} predictions saved" + (f"; {result.note}" if result.note else ""))
     return 1 if result.status == "failed" else 0
 
 
 if __name__ == "__main__":
+    user, password = os.environ.get("SPACETRACK_USER"), os.environ.get("SPACETRACK_PASSWORD")
+    session = Session(user, password) if user and password else None
     with Store(os.environ["DATABASE_URL"]) as s:
-        sys.exit(main(s, fetch, datetime.now(timezone.utc)))
+        sys.exit(main(s, fetch, datetime.now(timezone.utc), session and (lambda norads: newest_orbits(session, norads))))

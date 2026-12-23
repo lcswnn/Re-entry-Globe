@@ -1,7 +1,8 @@
 name: Predict
 
-# CelesTrak updates once every 2 hours and asks for one download per update, so the job
-# does nothing until 2 hours after the last run. Looking every 15 minutes means it starts
+# Space-Track allows the newest orbits once an hour, so the job does nothing until an hour
+# after the last run. CelesTrak allows each file once every 2 hours; runs in between reuse
+# the kept copies. Looking every 15 minutes means it starts
 # soon after that, even when GitHub starts scheduled runs late or drops some.
 # GitHub turns the schedule off after 60 days without activity in a public repository.
 on:
@@ -34,3 +35,5 @@ jobs:
       - run: python -m reentry.run
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          SPACETRACK_USER: ${{ secrets.SPACETRACK_USER }}
+          SPACETRACK_PASSWORD: ${{ secrets.SPACETRACK_PASSWORD }}

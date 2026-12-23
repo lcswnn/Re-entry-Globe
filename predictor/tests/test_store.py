@@ -132,7 +132,7 @@ def test_supabase_public_api_roles_get_nothing(rows, schema_sql):
     rows(schema_sql)
     for role in ("anon", "authenticated"):
         rows(f"set role {role}")
-        for table in ("objects", "runs", "predictions", "current_paths", "recent_orbits"):
+        for table in ("objects", "runs", "predictions", "current_paths", "recent_orbits", "downloads"):
             for change in (f"select * from {table}", f"insert into {table} default values", f"truncate {table} cascade"):
                 with pytest.raises(psycopg.errors.InsufficientPrivilege):
                     rows(change)
@@ -161,10 +161,11 @@ def test_an_orbit_reads_back_the_same_and_is_kept_once(store):
     assert store.recent_orbits(1) == []
 
 
-def test_the_site_cannot_read_the_orbit_history(rows):
+@pytest.mark.parametrize("table", ["recent_orbits", "downloads"])
+def test_the_site_cannot_read_the_predictors_notes(rows, table):
     rows("set role web")
     with pytest.raises(psycopg.errors.InsufficientPrivilege):
-        rows("select * from recent_orbits")
+        rows(f"select * from {table}")
 
 
 def test_supabase_is_checked_against_its_own_certificate():
@@ -172,3 +173,14 @@ def test_supabase_is_checked_against_its_own_certificate():
     secure = connection("postgresql://predictor.abc:pw@aws-1-us-east-2.pooler.supabase.com:5432/postgres?sslmode=require")
     assert "sslmode=verify-full" in secure and str(SUPABASE_CA) in secure and SUPABASE_CA.exists()
     assert connection("postgresql://postgres@127.0.0.1:54329/x") == "postgresql://postgres@127.0.0.1:54329/x"
+
+
+def test_a_download_is_kept_until_the_next_one(store, rows):
+    store._db.execute("set role predictor")
+    first, second = (datetime(2026, 12, 23, h, tzinfo=timezone.utc) for h in (10, 12))
+    assert store.download("https://a") is None
+    store.save_download("https://a", first, "naïve,text\n" * 1000)
+    assert store.download("https://a") == (first, "naïve,text\n" * 1000)
+    assert rows("select length(body) as n from downloads")[0]["n"] < 500  # packed
+    store.save_download("https://a", second, None)  # tried, and nothing came
+    assert store.download("https://a") == (second, None)

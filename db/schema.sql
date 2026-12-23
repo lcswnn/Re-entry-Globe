@@ -68,6 +68,13 @@ create table if not exists recent_orbits (
   primary key (norad, epoch)
 );
 
+-- The predictor's copies of CelesTrak's files, which may be downloaded only once every 2 hours. No body: the download failed.
+create table if not exists downloads (
+  url       text primary key,
+  asked_at  timestamptz not null,
+  body      bytea                        -- gzip
+);
+
 -- A saved prediction is never changed, not even by the database owner.
 create or replace function predictions_are_permanent() returns trigger language plpgsql as $$
 begin
@@ -94,6 +101,7 @@ grant select on objects, runs, predictions, current_paths to predictor, web;
 grant insert on objects, runs, predictions, current_paths to predictor;
 grant update on objects, runs, current_paths to predictor;
 grant select, insert, delete on recent_orbits to predictor;
+grant select, insert, update on downloads to predictor;
 
 -- Hosts such as Supabase can expose tables in "public" on a public web API. Nobody but
 -- the two roles above gets in: other roles lose any grant, and would see no rows anyway.
@@ -102,7 +110,7 @@ declare
   t text;
   r text;
 begin
-  foreach t in array array['objects', 'runs', 'predictions', 'current_paths', 'recent_orbits'] loop
+  foreach t in array array['objects', 'runs', 'predictions', 'current_paths', 'recent_orbits', 'downloads'] loop
     execute format('revoke all on %I from public', t);
     for r in select rolname from pg_roles where rolname in ('anon', 'authenticated', 'service_role') loop
       execute format('revoke all on %I from %I', t, r);

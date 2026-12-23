@@ -1,5 +1,6 @@
 """Write runs, objects and predictions to Postgres."""
 
+import gzip
 from dataclasses import asdict
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
@@ -121,6 +122,18 @@ class Store:
     def mark_decayed(self, norad: int, day: date) -> None:
         self._db.execute("update objects set decayed_on = %s where norad = %s", (day, norad))
 
-    def last_run_started(self) -> datetime | None:
-        latest = self._db.execute("select max(started_at) from runs").fetchone()[0]
-        return latest and latest.astimezone(timezone.utc)
+    def last_run(self) -> tuple[datetime, str | None] | None:
+        """When it started and how it ended. No ending means it broke off."""
+        last = self._db.execute("select started_at, status from runs order by started_at desc limit 1").fetchone()
+        return last and (last[0].astimezone(timezone.utc), last[1])
+
+    def download(self, url: str) -> tuple[datetime, str | None] | None:
+        """When a file was last asked for, and what came. No text means the download failed."""
+        kept = self._db.execute("select asked_at, body from downloads where url = %s", (url,)).fetchone()
+        return kept and (kept[0].astimezone(timezone.utc), None if kept[1] is None else gzip.decompress(kept[1]).decode())
+
+    def save_download(self, url: str, asked_at: datetime, text: str | None) -> None:
+        self._db.execute(
+            """insert into downloads (url, asked_at, body) values (%s, %s, %s)
+               on conflict (url) do update set asked_at = excluded.asked_at, body = excluded.body""",
+            (url, asked_at, None if text is None else gzip.compress(text.encode())))

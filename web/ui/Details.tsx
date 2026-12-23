@@ -41,7 +41,7 @@ export function HowItWorks() {
       <p>Rocket stages and dead satellites lose height as they brush the upper atmosphere. The path is predictable. The moment they drop is not.</p>
       <p>These objects cover nearly 8 km every second, so being 10 minutes off moves the spot by more than 4,000 km. That is why the site shows a thin line through every place it could fall, brighter where that is likelier, as well as a pulse, and says &ldquo;too early to say where&rdquo; while the margin is over 12 hours.</p>
       <h2>The method</h2>
-      <p>Every few hours, the model reads each object&rsquo;s latest public orbit, and how fast it has been sinking over the last two days. It works out the drag, then simulates {RUNS.toLocaleString("en-GB")} falls through a model of the upper atmosphere (NRLMSIS 2.1) driven by the Sun&rsquo;s activity.</p>
+      <p>About every hour, the model reads each object&rsquo;s latest public orbit, and how fast it has been sinking over the last two days. It works out the drag, then simulates {RUNS.toLocaleString("en-GB")} falls through a model of the upper atmosphere (NRLMSIS 2.1) driven by the Sun&rsquo;s activity.</p>
       <p>95% of the simulated falls land inside the window. The spread between runs was set from past falls. Every prediction is saved and never edited.</p>
       <p>Here, a fall is counted where the object drops below 80 km, about where it breaks up. Surviving pieces travel on along the same path, and can land hundreds of kilometres further on.</p>
       <h2>Accuracy</h2>
@@ -50,7 +50,7 @@ export function HowItWorks() {
       <h2>What is tracked</h2>
       <p>Rocket stages, and satellites with a radar size of at least 5 m². Starlinks are designed to burn up, so they have their own button. Satellites whose size is not published can be missed. Objects in stretched orbits are left out until the orbit rounds out, because the model does badly on them.</p>
       <h2>Sources</h2>
-      <p>Orbits, catalogue and solar activity: <Out to="https://celestrak.org">CelesTrak</Out>. Past orbits, for the accuracy check and the demo: <Out to="https://www.space-track.org">Space-Track</Out>.</p>
+      <p>Orbits, catalogue and solar activity: <Out to="https://celestrak.org">CelesTrak</Out>. Newest orbits, and past ones for the accuracy check and the demo: <Out to="https://www.space-track.org">Space-Track</Out>.</p>
       <p>Airspace boundaries: adapted from the <Out to="https://github.com/vatsimnetwork/vatspy-data-project">VAT-Spy Data Project</Out>, <Out to="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</Out>. Flight-simulation volunteers made them. They are not an official source.</p>
       <p>Country outlines: <Out to="https://www.naturalearthdata.com">Natural Earth</Out>, public domain, drawn softer than they really are.</p>
       <p>Faint height and depth lines: <Out to="https://www.ncei.noaa.gov/products/etopo-global-relief-model">NOAA ETOPO1</Out>, simplified. For looks only.</p>

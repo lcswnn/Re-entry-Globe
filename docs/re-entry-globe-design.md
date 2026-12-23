@@ -303,6 +303,7 @@ This section is **Proposed**, within the chosen stack.
 | Need | Source | Status |
 |---|---|---|
 | Current orbits | CelesTrak, including its list of expected decays | Updates every 2 hours; download once per update, use CSV, stop on errors. Its usage page states no redistribution terms |
+| Newest orbits | Space-Track | Added on 23 December 2026. One request an hour, for the objects CelesTrak lists. If it fails, CelesTrak's orbits are used |
 | Past orbits and decay dates | Space-Track | Free account needed. Read on 23 December 2026: its documentation gives "express blanket approval" to redistribute orbits, the catalogue, and decay and re-entry data with a citation. Its user agreement still says not to pass on data or analysis "without prior express approval", so the owner may ask for confirmation |
 | Official predictions | Space-Track | Probably covered by the same blanket approval ("Satellite Decay and Reentry Data"); not shown until confirmed |
 | Past predictions for ML | Aerospace Corporation | A download for older data is mentioned in search results. The site refused automated access, so fields and terms are unchecked |

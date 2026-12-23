@@ -6,15 +6,12 @@ Run with SPACETRACK_USER and SPACETRACK_PASSWORD set:
 
 import argparse
 import csv
-import http.cookiejar
 import io
 import math
 import os
 import re
 import statistics
 import time
-import urllib.parse
-import urllib.request
 from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -24,10 +21,10 @@ from pathlib import Path
 
 from .atmosphere import density_table
 from .decay import SIGMA, NotDue, Skipped, simulate
-from .sources import WEATHER_URL, Orbit, SourceError, SpaceWeather, fetch, parse_orbits, weather_known_before
+from .sources import WEATHER_URL, Orbit, SpaceWeather, fetch, parse_orbits, weather_known_before
+from .spacetrack import Session
 
 CACHE = Path(__file__).parents[2] / "cache"  # ignored by git
-SITE = "https://www.space-track.org"
 SECONDS_BETWEEN_REQUESTS = 13  # keeps under both 30 a minute and 300 an hour
 TOGETHER = 10  # objects per request for orbits
 PRECISE_MINUTES = 15  # a final fall time must be known at least this well
@@ -120,24 +117,13 @@ class SpaceTrack:
     """Signed-in downloads, spaced out and cached so nothing is asked for twice."""
 
     def __init__(self, user: str, password: str):
-        self._login = urllib.parse.urlencode({"identity": user, "password": password}).encode()
-        self._opener = urllib.request.build_opener(
-            urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
-        self._signed_in = False
-
-    def _request(self, url: str, data: bytes | None = None) -> str:
-        time.sleep(SECONDS_BETWEEN_REQUESTS)
-        with self._opener.open(url, data, timeout=120) as r:
-            return r.read().decode()
+        self._session = Session(user, password)
 
     def get(self, name: str, query: str) -> str:
         file = CACHE / f"{name}.csv"
         if not file.exists():
-            if not self._signed_in:
-                if "Failed" in self._request(f"{SITE}/ajaxauth/login", self._login):
-                    raise SourceError("Space-Track did not accept the login")
-                self._signed_in = True
-            text = self._request(f"{SITE}/basicspacedata/query/{query}/format/csv")
+            time.sleep(SECONDS_BETWEEN_REQUESTS)
+            text = self._session.query(f"{query}/format/csv")
             CACHE.mkdir(exist_ok=True)
             file.write_text(text)
         return file.read_text()

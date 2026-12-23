@@ -1,3 +1,4 @@
+from dataclasses import replace
 from datetime import date, datetime, timedelta, timezone
 
 import pytest
@@ -5,7 +6,7 @@ from conftest import fixture_text
 
 from reentry import run
 from reentry.run import main, run_once
-from reentry.sources import CATALOG_URL, DECAYING_URL, ISS_URL, WEATHER_URL, SourceError
+from reentry.sources import CATALOG_URL, DECAYING_URL, ISS_URL, WEATHER_URL, SourceError, parse_orbits
 
 NOW = datetime(2026, 12, 22, 18, tzinfo=timezone.utc)
 FILES = {DECAYING_URL: "decaying.csv", CATALOG_URL: "satcat.csv", WEATHER_URL: "sw.csv", ISS_URL: "iss.csv"}
@@ -128,12 +129,63 @@ def test_path_is_saved_only_when_the_margin_is_small_enough(store, rows):
     assert got[16719]["path"] == [] and got[16719]["track"] == []
 
 
-def test_does_not_run_again_within_two_hours(store, rows):
+def test_runs_hourly_but_asks_celestrak_every_two_hours(store, rows):
     now = datetime.now(timezone.utc)
     assert main(store, feed(), now) == 0
     f = feed()
+    assert main(store, f, now + timedelta(minutes=59)) == 0
+    assert f.asked == [] and len(rows("select * from runs")) == 1
+    assert main(store, f, now + timedelta(minutes=61)) == 0
+    assert f.asked == [] and rows("select status from runs") == [{"status": "ok"}] * 2
+    assert len(rows("select * from predictions where norad = 5118")) == 2
+    assert main(store, f, now + timedelta(minutes=122)) == 0
+    assert sorted(f.asked) == sorted(FILES)
+
+
+def test_after_a_failed_run_everyone_is_left_alone_for_two_hours(store, rows):
+    now = datetime.now(timezone.utc)
+    main(store, feed({DECAYING_URL: SourceError("answered 403")}), now)
+    f = feed()
     assert main(store, f, now + timedelta(minutes=119)) == 0
     assert f.asked == [] and len(rows("select * from runs")) == 1
+    assert main(store, f, now + timedelta(minutes=121)) == 0 and rows("select * from predictions") != []
+
+
+def test_a_file_that_failed_is_not_asked_for_again_within_two_hours(store, rows):
+    now = datetime.now(timezone.utc)
+    main(store, feed({ISS_URL: SourceError("answered 500")}), now)
+    f = feed()
+    assert main(store, f, now + timedelta(minutes=61)) == 0
+    assert f.asked == []
+    assert "less than 2 hours ago" in rows("select note from runs order by id")[-1]["note"]
+
+
+SL3 = next(o for o in parse_orbits(fixture_text("decaying.csv")) if o.norad == 5118)
+
+
+def test_a_newer_orbit_replaces_the_listed_one(store, rows):
+    newer = replace(SL3, name="TBA", epoch=SL3.epoch + timedelta(hours=2), mean_motion=16.2205)
+    asked = []
+    result = run_once(store, feed(), NOW, lambda norads: asked.append(sorted(norads)) or [newer])
+    assert (result.status, result.saved) == ("ok", 3)
+    assert asked == [[5118, 16719, 69793]]  # tracked objects only, in one request
+    [p] = rows("select orbit from predictions where norad = 5118")
+    assert p["orbit"]["meanMotion"] == 16.2205
+    assert rows("select name from objects where norad = 5118") == [{"name": "SL-3 R/B"}]
+    assert len(rows("select * from recent_orbits where norad = 5118")) == 2  # both help to measure drag
+
+
+def test_an_older_orbit_changes_nothing(store, rows):
+    older = replace(SL3, epoch=SL3.epoch - timedelta(hours=2), mean_motion=16.21)
+    run_once(store, feed(), NOW, lambda norads: [older])
+    assert rows("select orbit from predictions where norad = 5118")[0]["orbit"]["meanMotion"] == SL3.mean_motion
+
+
+def test_without_the_newer_orbits_the_listed_ones_are_used(store, rows):
+    def down(norads):
+        raise SourceError("Space-Track answered 500")
+    result = run_once(store, feed(), NOW, down)
+    assert (result.status, result.saved) == ("partial", 3) and "Space-Track answered 500" in result.note
 
 
 def slower(rate):
