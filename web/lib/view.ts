@@ -1,0 +1,69 @@
+// The wording rules: how predictions are put into words and levels.
+import type { Item, Level } from "./types";
+
+export const WATCH = 0.01;
+export const ACT = 0.05;
+export const PLACEABLE_MARGIN_H = 12;
+export const RUNS = 4000; // simulated falls behind each prediction
+
+export const LEVEL_WORDS = ["Below 1%", "Watch level", "5% or more"] as const;
+export const ADVICE = "Educational estimate. Not aviation advice.";
+
+const HOUR = 3600_000;
+
+export const levelOf = (p: number): Level => (p >= ACT ? 2 : p >= WATCH ? 1 : 0);
+
+export type Stage = "no_prediction" | "too_early" | "located" | "overdue";
+
+export function stage({ fall }: Item, now: Date): Stage {
+  if (!fall) return "no_prediction";
+  if (now.getTime() > Date.parse(fall.highAt)) return "overdue";
+  return fall.marginH > PLACEABLE_MARGIN_H ? "too_early" : "located";
+}
+
+const trim = (n: number) => String(+n.toFixed(1));
+
+/** A length of time, given in hours. */
+export function span(h: number): string {
+  if (h < 1.5) return `${Math.max(1, Math.round(h * 60))} min`;
+  return h < 36 ? `${trim(h)} hours` : `${trim(h / 24)} days`;
+}
+
+export function timing(item: Item, now: Date): string {
+  if (item.kind === "iss") return "Not falling";
+  if (!item.fall) return "Designed to burn up";
+  if (stage(item, now) === "overdue") return "Expected to have fallen. Waiting for confirmation.";
+  const left = (Date.parse(item.fall.nominalAt) - now.getTime()) / HOUR;
+  const margin = `± ${span(item.fall.marginH)}`;
+  return left > 0 ? `In ${span(left)}, ${margin}` : `Could be falling now, ${margin}`;
+}
+
+/** Rounded down, so a figure never reads as a higher level than it is. */
+export function oneDecimalPct(p: number): string {
+  return p < 0.001 ? "<0.1%" : `${(Math.floor(p * 1000 + 1e-9) / 10).toFixed(1)}%`;
+}
+
+export function utc(when: string | number): string {
+  const d = new Date(when);
+  const day = d.toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
+  return `${day}, ${d.toISOString().slice(11, 16)} UTC`;
+}
+
+export const place = (lon: number, lat: number) =>
+  `${Math.abs(lat).toFixed(1)}° ${lat < 0 ? "S" : "N"}, ${Math.abs(lon).toFixed(1)}° ${lon < 0 ? "W" : "E"}`;
+
+export function ago(when: string, now: Date): string {
+  const h = (now.getTime() - Date.parse(when)) / HOUR;
+  if (h * 60 < 1) return "just now";
+  if (h < 1.5) return `${Math.round(h * 60)} min ago`;
+  return h < 36 ? `${Math.round(h)} hours ago` : `${Math.round(h / 24)} days ago`;
+}
+
+// The catalogue's owner codes, for the owners likeliest to appear.
+const OWNERS: Record<string, string> = {
+  CIS: "Russia or former USSR", US: "United States", PRC: "China", FR: "France", JPN: "Japan", IND: "India",
+  UK: "United Kingdom", ESA: "European Space Agency", NZ: "New Zealand", IRAN: "Iran", ISRA: "Israel",
+  SKOR: "South Korea", NKOR: "North Korea", GER: "Germany", IT: "Italy", SPN: "Spain", CA: "Canada",
+  BRAZ: "Brazil", TURK: "Turkey", UAE: "United Arab Emirates", ISS: "International",
+};
+export const ownerName = (code: string | null) => (code ? (OWNERS[code] ?? code) : "Unknown");

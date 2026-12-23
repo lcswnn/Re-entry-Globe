@@ -1,0 +1,48 @@
+import { expect, test } from "vitest";
+import { NOW as now, item, iss, starlink } from "@/test/items";
+import { ago, levelOf, oneDecimalPct, ownerName, place, span, stage, timing } from "./view";
+
+test("levels", () => {
+  expect([0.0099, 0.01, 0.0499, 0.05].map(levelOf)).toEqual([0, 1, 1, 2]);
+});
+
+test("stage", () => {
+  expect(stage(item({ marginH: 12.1 }), now)).toBe("too_early");
+  expect(stage(item({ marginH: 12 }), now)).toBe("located");
+  expect(stage(item({ highInHours: -0.01 }), now)).toBe("overdue");
+  expect(stage(item({ marginH: 20, highInHours: -1 }), now)).toBe("overdue");
+  expect(stage(iss, now)).toBe("no_prediction");
+});
+
+test("timing in words", () => {
+  expect(timing(item({ inHours: 132, marginH: 47 }), now)).toBe("In 5.5 days, ± 2 days");
+  expect(timing(item({ inHours: 1.6, marginH: 0.3 }), now)).toBe("In 1.6 hours, ± 18 min");
+  expect(timing(item({ inHours: 1, marginH: 0.3 }), now)).toBe("In 60 min, ± 18 min");
+  expect(timing(item({ highInHours: -1 }), now)).toBe("Expected to have fallen. Waiting for confirmation.");
+  expect(timing(iss, now)).toBe("Not falling");
+  expect(timing(starlink, now)).toBe("Designed to burn up");
+});
+
+test("never a negative countdown once the estimate has passed", () => {
+  expect(timing(item({ inHours: -1, highInHours: 3 }), now)).toBe("Could be falling now, ± 4 hours");
+  expect(timing(item({ inHours: 0, highInHours: 4 }), now)).toBe("Could be falling now, ± 4 hours");
+});
+
+test("spans read naturally at the edges", () => {
+  expect([0.001, 1.49, 1.5, 35.9, 36, 48].map(span)).toEqual(["1 min", "89 min", "1.5 hours", "35.9 hours", "1.5 days", "2 days"]);
+});
+
+test("percentages never round a level away", () => {
+  expect([0, 0.0004, 0.0099, 0.01, 0.0499, 0.05, 0.0953].map(oneDecimalPct)).toEqual(["<0.1%", "<0.1%", "0.9%", "1.0%", "4.9%", "5.0%", "9.5%"]);
+});
+
+test("places, owners and ages", () => {
+  expect(place(-3.7, 40.4)).toBe("40.4° N, 3.7° W");
+  expect(ownerName("CIS")).toBe("Russia or former USSR");
+  expect(ownerName("XYZ")).toBe("XYZ");
+  expect(ownerName(null)).toBe("Unknown");
+  expect(ago("2026-12-23T11:00:00Z", now)).toBe("7 hours ago");
+  expect(ago("2026-12-23T17:48:00Z", now)).toBe("12 min ago");
+  expect(ago("2026-12-23T17:00:00Z", now)).toBe("60 min ago");
+  expect(ago("2026-12-23T18:00:05Z", now)).toBe("just now");
+});
