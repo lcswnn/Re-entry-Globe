@@ -16,7 +16,7 @@
 |---|---|
 | Before Task 6 | Create a free Space-Track account; put `SPACETRACK_USER` and `SPACETRACK_PASSWORD` in a local `.env` |
 | Before Task 11 | Create free Neon and Vercel accounts |
-| At review | Accept or reject the airspace source below |
+| Done | Airspace source below accepted on 23 December 2026 |
 
 ## Decisions made while planning
 

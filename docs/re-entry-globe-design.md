@@ -294,7 +294,7 @@ This section is **Proposed**, within the chosen stack.
 | Past predictions for ML | Aerospace Corporation | A download for older data is mentioned in search results. The site refused automated access, so fields and terms are unchecked |
 | Live planes | OpenSky | Research and non-commercial use; 4,000 credits a day documented for registered users |
 | Typical traffic | OpenSky-derived 2019 to 2022 dataset | A CC-BY version exists, but covers the pandemic and gives only first and last positions. Probably not enough alone |
-| Airspace boundaries | Proposed: VAT-Spy Data Project | CC BY-SA 4.0, made by flight-simulation volunteers, not official. Needs the owner's approval |
+| Airspace boundaries | VAT-Spy Data Project | CC BY-SA 4.0, made by flight-simulation volunteers, not official. Approved by the owner on 23 December 2026 |
 
 ## Launch steps
 
@@ -340,6 +340,6 @@ No question was deferred.
 ## Open threads
 
 - **Space-Track request:** the owner will look into asking whether predictions may be shown on a public site.
-- **Unchosen sources:** typical traffic. A source for airspace boundaries is proposed.
+- **Unchosen source:** typical traffic.
 - **Few objects, wide margins:** a trial on 22 December 2026 found one named rocket body due within 14 days, with a 95% range about four days wide. The step 1 plan adds a "too early to say where" state for margins over ± 12 hours.
 - **Visual design:** the blue is `#1337a5`. The owner has approved the lettering and asked for a subtle old screen effect.
