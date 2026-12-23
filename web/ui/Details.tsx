@@ -2,7 +2,7 @@
 import { airspaceName } from "@/lib/places";
 import { BACKTEST } from "@/lib/results";
 import type { Item } from "@/lib/types";
-import { ADVICE, LEVEL_WORDS, RUNS, chancesNow, levelOf, oneDecimalPct } from "@/lib/view";
+import { ADVICE, LEVEL_WORDS, RUNS, SIZE_FACTOR, chancesNow, levelOver, oneDecimalPct } from "@/lib/view";
 
 const LISTED = 8;
 
@@ -17,14 +17,15 @@ export function Calculation({ item, now }: { item: Item; now: Date }) {
       <table>
         <tbody>
           {chances.slice(0, LISTED).map((c) => (
-            <tr key={c.id}><td>{airspaceName(c)}</td><td>{oneDecimalPct(c.p)}{levelOf(c.p) === 1 ? ", watch" : ""}</td></tr>
+            <tr key={c.id}><td>{airspaceName(c)}</td><td>{oneDecimalPct(c.p)}{["", ", watch", ", high"][levelOver(c)]}</td></tr>
           ))}
           {rest > 0 && <tr><td>{chances.length - LISTED} other airspaces</td><td>{oneDecimalPct(rest)}</td></tr>}
           {none >= 0.001 && <tr><td>Outside every airspace</td><td>{oneDecimalPct(none)}</td></tr>}
         </tbody>
       </table>
       <h2>What the levels mean</h2>
-      <p>{LEVEL_WORDS[0]}: white. {LEVEL_WORDS[1]}: amber, from 1%. {LEVEL_WORDS[2]}: red-orange, the level at which the UK considers closing airspace.</p>
+      <p>{LEVEL_WORDS[0]}: white. {LEVEL_WORDS[1]}: amber, from 1%. {LEVEL_WORDS[2]}: red-orange, from 5%, which is where the UK considers closing airspace.</p>
+      <p>A few ocean airspaces are so big that almost any falling object has a chance of 5% or more there. Those stay amber unless the chance is at least {SIZE_FACTOR} times what their size alone would give.</p>
       <p>This is the chance of the object coming down there, not the chance of a plane being hit. An OPEN or CLOSE call needs flight data, which will be added later.</p>
       <p>{ADVICE}</p>
     </>

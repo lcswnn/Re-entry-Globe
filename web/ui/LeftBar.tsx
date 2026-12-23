@@ -1,6 +1,6 @@
 import { airspaceName } from "@/lib/places";
 import type { Item } from "@/lib/types";
-import { ADVICE, LEVEL_WORDS, ago, chancesNow, levelOf, stage, timing } from "@/lib/view";
+import { ADVICE, LEVEL_WORDS, ago, chancesNow, headline, levelOver, stage, timing } from "@/lib/view";
 import { LevelMark } from "./pixels";
 
 export type Filter = "all" | "stage" | "satellite";
@@ -12,15 +12,15 @@ export const isShown = (item: Item, filter: Filter, showBurn: boolean) =>
 
 function Row({ item, now, selected, onPick }: { item: Item; now: Date; selected: boolean; onPick: () => void }) {
   const s = stage(item, now);
-  const top = s === "located" ? chancesNow(item.fall!, now)[0] : undefined;
+  const top = s === "located" ? headline(chancesNow(item.fall!, now)) : undefined;
   return (
     <li>
       <button aria-pressed={selected} onClick={onPick}>
-        <LevelMark level={top ? levelOf(top.p) : 0} />
+        <LevelMark level={top ? levelOver(top) : 0} />
         <span>
           <b>{item.name}</b>
           {timing(item, now)}
-          {s === "located" && <><br />{top ? `${LEVEL_WORDS[levelOf(top.p)]} over ${airspaceName(top)}` : "Outside every airspace"}</>}
+          {s === "located" && <><br />{top ? `${LEVEL_WORDS[levelOver(top)]} over ${airspaceName(top)}` : "Outside every airspace"}</>}
           {s === "too_early" && <><br />Too early to say where</>}
         </span>
       </button>

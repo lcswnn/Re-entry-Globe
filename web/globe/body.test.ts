@@ -2,7 +2,7 @@ import { expect, test } from "vitest";
 import { NOW, item, iss } from "@/test/items";
 import type { Item } from "@/lib/types";
 import { bodyOf, dialEnd, scene } from "./body";
-import { apart, positionAt } from "./orbit";
+import { apart, heightAt, positionAt } from "./orbit";
 
 const now = NOW.getTime();
 const iso = (min: number) => new Date(now + min * 60000).toISOString();
@@ -34,6 +34,26 @@ test("once the estimate has passed it is drawn still in orbit, until the window 
   expect(apart(after.at(now + 5 * 3600_000), [30, 0])).toBeLessThan(0.01);
 });
 
+test("drawn at its true height, in Earth radii", () => {
+  const km = (h: number) => h * 6378.137;
+  expect(km(bodyOf(iss, NOW).height(now))).toBeCloseTo(heightAt(iss.orbit, NOW), 3);
+  const b = bodyOf(falling, NOW);
+  expect(km(b.height(now))).toBeCloseTo(145, 3); // from the saved track
+  expect(b.height(b.landsAt! - 5 * 60000)).toBeLessThan(b.height(b.landsAt! - 10 * 60000));
+  expect(b.height(b.landsAt!)).toBeCloseTo(0, 6);
+});
+
+test("past its window it is drawn where falls are counted, 80 km up", () => {
+  const after = now + 5 * 3600_000;
+  expect(bodyOf(falling, new Date(after)).height(after) * 6378.137).toBeCloseTo(80, 3);
+});
+
+test("an old orbit carried forward never draws it under the ground", () => {
+  const late = now + 20 * 86400_000;
+  const b = bodyOf({ ...iss, orbit: { ...iss.orbit, ndot: 0.05 } }, new Date(late));
+  expect(b.height(late) * 6378.137).toBeGreaterThanOrEqual(79.9);
+});
+
 test("the dial runs to the most likely moment, or one lap", () => {
   expect(dialEnd(falling, NOW)).toBe(now + 120 * 60000);
   expect((dialEnd(iss, NOW) - now) / 60000).toBeCloseTo(92.9, 0);
@@ -47,7 +67,7 @@ test("scene for an object that can be placed", () => {
   expect(s.ribbon.length).toBeGreaterThan(900); // minute points filled in
   expect(Math.max(...s.ribbon.map((p) => p.weight))).toBe(1);
   expect(s.dots.at(-1)!.height).toBeCloseTo(0, 5);
-  expect(s.dots[0].height).toBeGreaterThan(0.9);
+  expect(s.dots[0].height * 6378.137).toBeCloseTo(129, 0);
 });
 
 test("moments already past are not part of the possible path", () => {
@@ -59,7 +79,7 @@ test("too early to say where: one lap, and no place at all", () => {
   const s = scene(item({ marginH: 13, inHours: 30, fall: { lon: 1, lat: 2, chances: [{ id: "A", name: "A", p: 0.3 }] } }), NOW);
   expect(s).toMatchObject({ pulse: null, lit: [], ribbon: [] });
   expect(s.dots.length).toBeGreaterThan(100);
-  expect(s.dots.every((d) => d.height === 1)).toBe(true);
+  expect(s.dots.every((d) => d.height > 80 / 6379)).toBe(true); // stays in orbit
 });
 
 test("overdue with no known place shows nothing on the map", () => {
@@ -71,7 +91,7 @@ test("once the likeliest moment has passed, no spot or airspace is singled out",
   const s = scene(falling, new Date(now + 3 * 3600_000));
   expect(s).toMatchObject({ pulse: null, lit: [] });
   expect(s.ribbon.length).toBeGreaterThan(100);
-  expect(s.dots.every((d) => d.height === 1)).toBe(true);
+  expect(s.dots.every((d) => d.height > 80 / 6379)).toBe(true); // stays in orbit
 });
 
 test("airspaces light up by the falls still possible", () => {

@@ -22,7 +22,7 @@ Re-entry Globe is a public website, styled as a 1950s/60s retro-futuristic termi
 | Terminal | The whole interface, styled as a 1950s/60s screen. The visitor's device is the machine | 3D computer, monitor frame |
 | Loading bar | An oval bar of about 12 sections under "Loading...", filled by real loading progress | spinner, fake progress |
 | Power button | The flat POWER ON button after loading; it opens the terminal and turns sound on | power switch, splash screen |
-| Screen button | Any control: flat, outlined, fills white when pressed, plays a click or beep | switch, knob, toggle hardware |
+| Screen button | Any control: flat, outlined, fills white when pressed, clicks like a real panel button | switch, knob, toggle hardware |
 | Lit pixels | Status indicators made of glowing square dots, about 2 to 3 pixels wide, scaled to the display | lamp, light, bulb |
 | Time dial | A flat time scale with a draggable marker that moves the globe through the window | knob, 3D dial |
 | Left bar | The panel with filters, the object list and related buttons | sidebar, menu |
@@ -57,7 +57,8 @@ Links straight to an object or to the demo skip the POWER ON step and open with 
 - **Old screen effect:** scan lines, moving grain, slightly dim corners and a soft glow on text. Lines and grain are drawn to whole device pixels so they look the same on phones and computers. A setting turns the effect off, and reduced motion stops the grain moving.
 - **Lettering:** never "future tech". Josefin Sans Bold in capitals, in the style of retro-futurist posters, is for big words only: the site name, LOADING..., POWER ON, PLAY DEMO, demo step titles and the demo's OPEN and CLOSE buttons. Everything else uses Routed Gothic, based on engraved control-panel lettering, with the digit 1 from Overpass. All three use the SIL Open Font License. The owner approved this pairing.
 - **On-screen only:** if something would not appear on a screen, it is not drawn. That rules out 3D computers, monitor frames, bezels, physical switches, knobs and bulbs.
-- **Sound:** relay clicks and soft radio beeps on button presses, with a SOUND: ON / OFF button always visible.
+- **Sound:** buttons sound like real panel buttons, once going down and once coming up. Moving the camera sounds like a servo, a mistake like a buzzer, and OPEN/CLOSE alarms like a bell. No electronic beeps: the owner found them too much like another product. A SOUND: ON / OFF button is always visible.
+- **POWER ON:** a bright line crosses the screen and opens into the globe, then the header, panels and labels come in one at a time, ending with a short "logged in" chime. About 2 seconds. Skipped with reduced motion.
 - **Centre:** the globe.
 - **Left bar:** filters, object list, related buttons. Starlinks are hidden behind a "burns up" filter.
 - **Right bar:** Play Demo, settings (including sound and reduced motion), time dial, "Is it near me?" and How it works.
@@ -72,16 +73,20 @@ Links straight to an object or to the demo skip the POWER ON step and open with 
 - The whole possible path is a thin line, brighter where a fall is more likely, and shortens towards the pulse as the window shrinks. (Was a wide glow; changed on 23 December 2026 because it read as "it can land anywhere". Agencies draw thin tracks too.)
 - The card shows OPEN or CLOSE in lit pixels, with a "show the calculation" button that opens the working in the right bar. This was stated as an assumption and not contradicted.
 - The path, pulse and glow appear only for the selected object.
-- The camera locks onto the object and looks at it from almost side-on. The horizon must be visible, and the view must stay far enough out to show country outlines. A "See landing zone" button moves the camera to the radar pulse.
-- A square frames the selected object. The object is drawn larger than true scale but small against the Earth.
+- The camera locks onto the object and looks at it from almost side-on. The horizon must be visible, and the view must stay far enough out to show country outlines (about 2,000 km top to bottom, on 23 December 2026). A "See landing zone" button moves the camera to the radar pulse.
+- A square frames the selected object. The object is drawn at its true height above the ground, and about 80 pixels wide on a laptop. It is still far larger than true size, or it could not be seen.
 
 ### Airspace levels
 
 | Airspace chance | Colour | Shown |
 |---|---|---|
 | Below 1% | White | OPEN |
-| 1% up to 5% | Amber | OPEN, watch level |
-| 5% or more | Red-orange | The model checks the risk to planes, then says OPEN or CLOSE |
+| 1% up to 5%, or more in a huge airspace that is not at the high level | Amber | OPEN, watch level |
+| 5% or more, and at least 5 times what the airspace's size alone would give | Red-orange | The model checks the risk to planes, then says OPEN or CLOSE |
+
+The size rule only matters for airspaces covering more than 1% of the Earth, nearly all of them open ocean. San Francisco Oceanic covers 9%, so almost any falling object has a chance near 8% there. The percentages shown do not change.
+
+The list and the card lead with the airspace at the highest level, then the likeliest.
 
 The level is always written in words too, so nobody has to rely on colour.
 

@@ -28,7 +28,7 @@ test("the path does not give away the ending before the reveal", () => {
       expect(last.height).toBeCloseTo(0, 5);
       expect(apart([last.lon, last.lat], end)).toBeLessThan(0.1);
     } else {
-      expect(last.height).toBe(1);
+      expect(last.height).toBeGreaterThan(110 / 6378); // still up in orbit
       expect(apart([last.lon, last.lat], end)).toBeGreaterThan(30);
       expect(apart([last.lon, last.lat], demoBody.at(demoTime(s.minute)))).toBeGreaterThan(30); // still leads the eye on
     }

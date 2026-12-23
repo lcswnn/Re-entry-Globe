@@ -1,17 +1,26 @@
 // The wording rules: how predictions are put into words and levels.
+import { chanceFromSize } from "./places";
 import type { Chance, Fall, Item, Level } from "./types";
 
 export const WATCH = 0.01;
 export const ACT = 0.05;
+export const SIZE_FACTOR = 5; // how far above its size alone a red-orange airspace must be. This only matters above 1% of the Earth.
 export const PLACEABLE_MARGIN_H = 12;
 export const RUNS = 4000; // simulated falls behind each prediction
 
-export const LEVEL_WORDS = ["Below 1%", "Watch level", "5% or more"] as const;
+export const LEVEL_WORDS = ["Below 1%", "Watch level", "High level"] as const;
 export const ADVICE = "Educational estimate. Not aviation advice.";
 
 const HOUR = 3600_000;
 
 export const levelOf = (p: number): Level => (p >= ACT ? 2 : p >= WATCH ? 1 : 0);
+/** An airspace's level. A huge one gets a big chance from its size alone, so it needs more than that for the top level. */
+export const levelOver = ({ id, p }: Pick<Chance, "id" | "p">): Level =>
+  levelOf(p) === 2 && p < SIZE_FACTOR * chanceFromSize(id) ? 1 : levelOf(p);
+
+/** The airspace to name first: the highest level, then the likeliest. */
+export const headline = (chances: Chance[]): Chance | undefined =>
+  chances.toSorted((a, b) => levelOver(b) - levelOver(a) || b.p - a.p)[0];
 
 export type Stage = "no_prediction" | "too_early" | "located" | "passed" | "overdue";
 

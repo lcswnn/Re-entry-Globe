@@ -1,9 +1,24 @@
 import { expect, test } from "vitest";
 import { NOW as now, item, iss, starlink } from "@/test/items";
-import { ago, chancesNow, levelOf, oneDecimalPct, ownerName, place, span, stage, timing } from "./view";
+import { ago, chancesNow, headline, levelOf, levelOver, oneDecimalPct, ownerName, place, span, stage, timing } from "./view";
 
 test("levels", () => {
   expect([0.0099, 0.01, 0.0499, 0.05].map(levelOf)).toEqual([0, 1, 1, 2]);
+});
+
+test("a huge airspace needs a chance well above what its size alone gives to be red-orange", () => {
+  // KZAK covers about 9.2% of the Earth, so its bar is about 46%. KZNY covers 1.8%, so its bar is 8.8%.
+  const over = (id: string, ...ps: number[]) => ps.map((p) => levelOver({ id, p }));
+  expect(over("KZAK", 0.0099, 0.0815, 0.45, 0.47)).toEqual([0, 1, 1, 2]);
+  expect(over("KZNY", 0.054, 0.087, 0.09)).toEqual([1, 1, 2]);
+  expect(over("LECM", 0.0099, 0.01, 0.0499, 0.05)).toEqual([0, 1, 1, 2]);
+});
+
+test("the headline airspace is the one at the highest level, then the likeliest", () => {
+  const c = (id: string, p: number) => ({ id, name: id, p });
+  expect(headline([c("KZAK", 0.09), c("LECM", 0.06), c("LFFF", 0.055)])?.id).toBe("LECM");
+  expect(headline([c("KZAK", 0.09), c("LECM", 0.03)])?.id).toBe("KZAK");
+  expect(headline([])).toBeUndefined();
 });
 
 test("stage", () => {

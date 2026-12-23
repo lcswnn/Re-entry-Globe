@@ -3,7 +3,7 @@ import type { OrbitData } from "@/lib/types";
 
 const RAD = Math.PI / 180;
 const MU = 398600.4418; // km3/s2
-const EARTH_RADIUS = 6378.137; // km
+export const EARTH_RADIUS = 6378.137; // km
 const J2 = 1.08263e-3;
 const DAY = 86400_000;
 const J2000 = Date.UTC(2000, 0, 1, 12);

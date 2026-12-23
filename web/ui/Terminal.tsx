@@ -20,6 +20,7 @@ const REFRESH_MS = 300_000;
 const RETRY_MS = 60_000;
 const STALE_MS = 6 * 3600_000;
 const DEMO_FLIGHT_MS = 2600;
+const WAKE_MS = 2000; // as long as the .waking rules in globals.css
 const FEED_WAIT_MS = 10_000;
 const AIRSPACES_WAIT_MS = 30_000; // about 600 KB
 
@@ -61,6 +62,7 @@ export function Terminal() {
   const [showBurn, setShowBurn] = useState(false);
   const [detail, setDetail] = useState<"calculation" | "how" | null>(null);
   const [panel, setPanel] = useState<"left" | "right" | null>(null);
+  const [waking, setWaking] = useState(false);
   const [sound, setSoundOn] = useState(false);
   const [still, setStill] = useState(false);
   const [old, setOld] = useState(true);
@@ -95,7 +97,7 @@ export function Terminal() {
     setHint("");
     setDetail(null);
     setPanel(null);
-    snd.lock();
+    snd.swing();
   }, []);
   const deselect = () => {
     setPicked(null);
@@ -118,7 +120,7 @@ export function Terminal() {
     setCall(null);
     demoFlight.current.at = demoTime(STEPS[0].minute);
     toStep(0);
-    snd.power();
+    snd.swing();
   }, [toStep]);
   const exitDemo = () => { setStep(null); setCall(null); };
 
@@ -173,6 +175,20 @@ export function Terminal() {
 
   const running = phase !== "loading";
 
+  // POWER ON: the screen warms up and its parts come in one at a time.
+  const enter = (withSound: boolean) => {
+    changeSound(withSound);
+    setPhase("ready");
+    setWaking(!still);
+    snd.power();
+  };
+  useEffect(() => {
+    if (!waking) return;
+    const timer = setTimeout(() => setWaking(false), WAKE_MS);
+    return () => clearTimeout(timer);
+  }, [waking]);
+  useEffect(() => snd.wireButtons(), []);
+
   // Keep the data and the wording current. A failed refresh keeps the last good data.
   useEffect(() => {
     if (!running) return;
@@ -222,7 +238,7 @@ export function Terminal() {
       return;
     }
     globe.focusOn(focusId);
-    if (ground && located && globe.pulse) globe.go("ground", { az: 0.5, el: 0.75, dist: 1.25 }); else globe.go("object");
+    if (ground && located && globe.pulse) globe.go("ground", { az: 0.5, el: 0.75, dist: 0.7 }); else globe.go("object");
   }, [globe, focusId, ground, located, inDemo]);
 
   useEffect(() => {
@@ -285,8 +301,8 @@ export function Terminal() {
         const m = globe.markers.get(name);
         label(el, open && m?.group.visible ? m.group.position : null);
       }
-      // In the close view the card sits to the right, so the label goes underneath.
-      label(pulseLabel.current, globe.pulse?.point ?? null, ...(globe.mode === "ground" ? [-70, 62] : [16, 14]));
+      // In the close view the card sits to the right, so the label goes underneath. In the demo the text is underneath, so it goes to the right.
+      label(pulseLabel.current, globe.pulse?.point ?? null, ...(inDemo ? [70, -80] : globe.mode === "ground" ? [-70, 62] : [16, 14]));
 
       const at = globe.focus && globe.mode !== "home" ? globe.project(globe.focus.group.position) : null;
       const side = at?.visible ? globe.frameSize() : 0;
@@ -327,7 +343,7 @@ export function Terminal() {
 
   // ---------- time dial ----------
   const showHint = () => {
-    if (!hint) snd.beep();
+    if (!hint) snd.buzz();
     setHint(isSmall() ? "Pick an object first. Tap Objects below to choose one." : "Pick an object first, from the list or the globe.");
     clearTimeout(hintTimer.current);
     hintTimer.current = setTimeout(() => setHint(""), 5000);
@@ -339,15 +355,14 @@ export function Terminal() {
   };
 
   const openDetail = (d: "calculation" | "how") => {
-    snd.relay();
     setDetail(d);
     if (isSmall()) setPanel("right");
   };
-  const toggle = (set: (f: (v: boolean) => boolean) => void) => () => { snd.relay(); set((v) => !v); };
+  const toggle = (set: (f: (v: boolean) => boolean) => void) => () => set((v) => !v);
   const stale = !!feed && (!feed.updatedAt || now.getTime() - Date.parse(feed.updatedAt) > STALE_MS);
 
   return (
-    <div id="terminal" data-state={inDemo ? "demo" : phase === "ready" ? "ready" : "loading"} className={still ? "still" : ""}>
+    <div id="terminal" data-state={inDemo ? "demo" : phase === "ready" ? "ready" : "loading"} className={still ? "still" : waking ? "waking" : ""}>
       <canvas id="globe" ref={canvas} aria-label="3D outline globe. Drag to turn it, scroll to zoom. Use the object list to select an object." />
       {running && !globe && !inDemo && !selected && <p id="flat">{"This browser can't draw the globe. The list still works."}</p>}
       <div id="labels" aria-hidden="true">
@@ -367,38 +382,38 @@ export function Terminal() {
       </header>
 
       <LeftBar open={panel === "left"} items={items} failed={failed} stale={stale} updatedAt={feed?.updatedAt ?? null} leftOut={feed?.leftOut ?? 0} now={now} selected={picked} filter={filter} showBurn={showBurn}
-        onFilter={(f) => { snd.relay(); setFilter(f); }} onBurn={toggle(setShowBurn)} onPick={select}
-        onHome={() => { snd.relay(); setPanel(null); deselect(); }} />
-      <RightBar open={panel === "right"} onBack={() => { snd.relay(); setDetail(null); }}
+        onFilter={(f) => { setFilter(f); }} onBurn={toggle(setShowBurn)} onPick={select}
+        onHome={() => { setPanel(null); deselect(); }} />
+      <RightBar open={panel === "right"} onBack={() => { setDetail(null); }}
         detail={detail === "how" ? <HowItWorks /> : detail === "calculation" && located ? <Calculation item={selected} now={now} /> : null}
         item={selected} now={now} dial={dial} dialEnd={selected ? dialEnd(selected, now) : 0} hint={hint} onDial={onDial}
         onDialPress={() => { if (!selected) showHint(); }}
-        sound={sound} still={still} old={old} onSound={() => { changeSound(!sound); snd.relay(); }} onStill={toggle(setStill)} onOld={toggle(setOld)}
+        sound={sound} still={still} old={old} onSound={() => { changeSound(!sound); if (!sound) snd.press(); }} onStill={toggle(setStill)} onOld={toggle(setOld)}
         onPlay={startDemo} onHow={() => openDetail("how")} />
 
       {selected && !inDemo && (
         <ObjectCard ref={card} item={selected} now={now} ground={ground} canFly={!!globe && !!selected.fall?.track.length}
-          onClose={() => { snd.relay(); deselect(); }} onCalculation={() => openDetail("calculation")}
-          onView={() => { snd.lock(); setGround(!ground); }} />
+          onClose={() => { deselect(); }} onCalculation={() => openDetail("calculation")}
+          onView={() => { snd.swing(); setGround(!ground); }} />
       )}
       <svg id="leader" aria-hidden="true"><path ref={leader} /><rect ref={frame} style={{ display: "none" }} /></svg>
 
       {step !== null && (
-        <Demo step={step} call={call} still={still} onExit={() => { snd.relay(); exitDemo(); }}
-          onStep={(s) => { snd.relay(); toStep(s); }}
-          onCall={(c) => { if (c === "CLOSE") snd.alarm(); else snd.lock(); setCall(c); toStep(step + 1); }} />
+        <Demo step={step} call={call} still={still} onExit={() => { exitDemo(); }}
+          onStep={(s) => { toStep(s); }}
+          onCall={(c) => { if (c === "CLOSE") snd.alarm(); else snd.swing(); setCall(c); toStep(step + 1); }} />
       )}
 
       <nav id="mobile" aria-label="Panels">
         {(["left", "right"] as const).map((side) => (
-          <button key={side} aria-pressed={panel === side} onClick={() => { snd.relay(); setPanel(panel === side ? null : side); }}>
+          <button key={side} aria-pressed={panel === side} onClick={() => { setPanel(panel === side ? null : side); }}>
             {side === "left" ? "Objects" : "Demo and tools"}
           </button>
         ))}
       </nav>
 
       <OldScreen on={old} />
-      <Boot lit={lit} ready={phase !== "loading"} done={phase === "ready"} onEnter={(s) => { changeSound(s); setPhase("ready"); snd.power(); }} />
+      <Boot lit={lit} ready={phase !== "loading"} done={phase === "ready"} onEnter={enter} />
       <noscript>This site needs JavaScript to draw the globe.</noscript>
     </div>
   );

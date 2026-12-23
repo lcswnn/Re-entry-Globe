@@ -26,6 +26,9 @@ export const HUGE: Record<string, { where: string; area: number }> = {
 
 const EARTH = 510; // million km²
 
+/** The chance a huge airspace would get from its size alone, or 0 for the rest, where it is too small to matter. */
+export const chanceFromSize = (id: string) => (HUGE[id]?.area ?? 0) / EARTH;
+
 /** Percentage of the Earth's surface, for an area in millions of km². */
 export const earthShare = (area: number) => Math.round((area / EARTH) * 100);
 

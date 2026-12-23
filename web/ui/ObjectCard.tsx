@@ -2,7 +2,7 @@ import type { Ref } from "react";
 import { heightAt, speedAt } from "@/globe/orbit";
 import { HUGE, earthShare } from "@/lib/places";
 import type { Item } from "@/lib/types";
-import { ADVICE, LEVEL_WORDS, ago, chancesNow, levelOf, oneDecimalPct, ownerName, place, span, stage, timing, utc } from "@/lib/view";
+import { ACT, ADVICE, LEVEL_WORDS, ago, chancesNow, headline, levelOver, oneDecimalPct, ownerName, place, span, stage, timing, utc } from "@/lib/view";
 import { PixelText } from "./pixels";
 
 const WHAT: Record<Item["kind"], string> = {
@@ -20,7 +20,9 @@ interface Props {
 export function ObjectCard({ item, now, ground, canFly, ref, onClose, onCalculation, onView }: Props) {
   const { fall } = item;
   const s = stage(item, now);
-  const top = s === "located" ? chancesNow(fall!, now)[0] : undefined;
+  const chances = s === "located" ? chancesNow(fall!, now) : [];
+  const top = headline(chances);
+  const likeliest = chances[0];
   const huge = top && HUGE[top.id];
   const stats: [string, string][] = [];
   if (fall && s === "passed") stats.push(["Window ends", utc(fall.highAt)]);
@@ -45,8 +47,12 @@ export function ObjectCard({ item, now, ground, canFly, ref, onClose, onCalculat
       {(s === "overdue" || item.kind === "iss") && <p className="state"><b>{timing(item, now)}</b></p>}
       {top && (
         <div className="call">
-          <PixelText text={oneDecimalPct(top.p)} level={levelOf(top.p)} />
-          <p><b>{LEVEL_WORDS[levelOf(top.p)]}.</b> Chance it falls over {top.name}, the likeliest airspace.{huge && ` It covers ${huge.area} million km² of ${huge.where}, about ${earthShare(huge.area)}% of the Earth's surface.`}</p>
+          <PixelText text={oneDecimalPct(top.p)} level={levelOver(top)} />
+          <p>
+            <b>{LEVEL_WORDS[levelOver(top)]}.</b> Chance it falls over {top.name}{top.id === likeliest.id ? ", the likeliest airspace." : `. ${likeliest.name} is likelier, at ${oneDecimalPct(likeliest.p)}, but that is normal for its size.`}
+            {huge && ` It covers ${huge.area} million km² of ${huge.where}, about ${earthShare(huge.area)}% of the Earth's surface.`}
+            {top.p >= ACT && levelOver(top) === 1 && " For an area that big, this chance is not unusual."}
+          </p>
         </div>
       )}
       {s === "located" && (

@@ -2,9 +2,9 @@
 import * as THREE from "three";
 import { mesh } from "topojson-client";
 import type { GeometryCollection, Topology } from "topojson-specification";
-import atlas from "world-atlas/countries-110m.json";
+import atlas from "world-atlas/countries-50m.json";
 import type { Airspaces } from "./airspaces";
-import { type Body, DESCENT, type Dot, type Glow, type Scene } from "./body";
+import { type Body, type Dot, type Glow, type Scene } from "./body";
 import { type LonLat, vec } from "./orbit";
 
 const world = atlas as unknown as Topology<{ countries: GeometryCollection }>;
@@ -14,8 +14,9 @@ const AMBER = new THREE.Color("#ffbe3d");
 const HOT = new THREE.Color("#ff8357");
 const BLUE = new THREE.Color("#1337a5");
 const DEEP = new THREE.Color("#0f2d92");
-const ALT = 0.1; // drawn height, exaggerated so objects clear the surface
-const BODY = 0.04; // drawn size: far bigger than true scale, small against the Earth
+const BODY = 0.0125; // drawn size: heights are true to life, but at true size an object would be far too small to see
+const CLOSE = 0.455; // camera distance that shows an object about 80 pixels wide on a laptop
+const LIFT = 0.002; // keeps paths and plumb lines just clear of the ground
 
 const V = (lon: number, lat: number, r = 1) => new THREE.Vector3(...vec(lon, lat)).multiplyScalar(r);
 
@@ -28,7 +29,7 @@ export type Mode = "home" | "object" | "ground";
 export class Globe {
   readonly markers = new Map<string, Marker>();
   mode: Mode = "home";
-  pulse: { waves: THREE.Line<THREE.BufferGeometry, THREE.LineBasicMaterial>[]; point: THREE.Vector3 } | null = null;
+  pulse: { group: THREE.Group; waves: THREE.Line<THREE.BufferGeometry, THREE.LineBasicMaterial>[]; point: THREE.Vector3 } | null = null;
 
   private still = false;
   private shift = { x: 0, y: 0 };
@@ -143,7 +144,7 @@ export class Globe {
         body: this.model(body.shape),
         dot: this.dots([0, 0, 0], LINE, 7),
         // A plumb line to the ground, so it is clear what the object is above.
-        drop: this.lines([0, 0, 0, 0, -1, 0, -0.012, -1, 0, 0.012, -1, 0, 0, -1, -0.012, 0, -1, 0.012], 0.8),
+        drop: this.lines([0, 0, 0, 0, -1, 0, -0.004, -1, 0, 0.004, -1, 0, 0, -1, -0.004, 0, -1, 0.004], 0.8),
       };
       group.add(parts.body, parts.dot, parts.drop);
       this.scene.add(group);
@@ -175,11 +176,10 @@ export class Globe {
     const m = this.markers.get(id);
     if (!m) return;
     const { body, group, parts } = m;
-    const left = body.landsAt === null ? 1 : Math.min(1, Math.max(0, (body.landsAt - ms) / DESCENT));
-    const height = ALT * Math.sin((left * Math.PI) / 2);
+    const height = body.height(ms);
     const up = V(...body.at(ms));
     group.position.copy(up).multiplyScalar(1 + height);
-    parts.drop.scale.y = Math.max(0.001, height - 0.002);
+    parts.drop.scale.y = Math.max(0.001, height - LIFT);
     const z = new THREE.Vector3().crossVectors(this.heading(body, ms), up).normalize();
     group.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3().crossVectors(up, z), up, z));
     m.ms = ms;
@@ -216,7 +216,7 @@ export class Globe {
     if (scene.pulse) this.addPulse(...scene.pulse);
   }
   dotted(dots: Dot[]) {
-    const p = dots.flatMap(({ lon, lat, height }) => [...V(lon, lat, 1.002 + (ALT - 0.002) * height)]);
+    const p = dots.flatMap(({ lon, lat, height }) => [...V(lon, lat, 1 + Math.max(LIFT, height))]);
     this.selection.add(this.dots(p, LINE, 2.5));
   }
   // Everywhere it could come down, as a thin track like the ones agencies publish: faint at the
@@ -239,7 +239,7 @@ export class Globe {
     const waves = [0, 1, 2].map(make);
     g.add(fixed, cross, this.dots([0, 0, 0], LINE, 6), ...waves);
     this.selection.add(g);
-    this.pulse = { waves, point: c };
+    this.pulse = { group: g, waves, point: c };
   }
 
   // ---------- camera ----------
@@ -250,7 +250,7 @@ export class Globe {
     this.from = { pos: this.camera.position.clone(), target: (this.target ?? new THREE.Vector3()).clone(), up: this.camera.up.clone() };
     this.blend = this.still || !this.target ? 1 : 0;
     if (mode === "home") Object.assign(this.home, view);
-    else Object.assign(this.orbit, { az: 0.3, el: 0.55, dist: 1.45 }, view);
+    else Object.assign(this.orbit, { az: 0.3, el: 0.55, dist: CLOSE }, view);
   }
   private wanted() {
     const f = this.focus;
@@ -268,7 +268,7 @@ export class Globe {
     const { az, el, dist } = this.orbit;
     const flat = side.multiplyScalar(Math.cos(az)).addScaledVector(fwd, -Math.sin(az));
     const pos = target.clone().addScaledVector(flat, dist * Math.cos(el)).addScaledVector(up, dist * Math.sin(el));
-    if (pos.length() < 1.06) pos.setLength(1.06);
+    if (pos.length() < 1.015) pos.setLength(1.015);
     return { pos, target, up };
   }
 
@@ -279,7 +279,7 @@ export class Globe {
     const { signal } = this.unbind;
     const zoom = (k: number) => {
       if (this.mode === "home") this.home.dist = Math.min(6, Math.max(2.1, this.home.dist * k));
-      else this.orbit.dist = Math.min(2.6, Math.max(0.45, this.orbit.dist * k));
+      else this.orbit.dist = Math.min(2.6, Math.max(0.14, this.orbit.dist * k));
     };
     c.addEventListener("pointerdown", (e) => { pts.set(e.pointerId, e); c.setPointerCapture(e.pointerId); moved = 0; this.touched = true; }, { signal });
     c.addEventListener("pointermove", (e) => {
@@ -378,6 +378,8 @@ export class Globe {
       parts.body.visible = on;
       parts.dot.visible = !on;
     }
+    // The pulse looks the same size from anywhere near it, and shrinks with the Earth from further out.
+    this.pulse?.group.scale.setScalar(Math.min(1, cam.position.distanceTo(this.pulse.point) / 1.3));
     this.pulse?.waves.forEach((r, i) => {
       const p = this.still ? (i + 1) / 3 : (now / 2600 + i / 3) % 1;
       r.scale.setScalar(0.03 + p * 0.13);

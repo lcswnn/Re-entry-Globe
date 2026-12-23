@@ -7,7 +7,7 @@ test("selecting an object frames it on the globe", async ({ page }) => {
   await expect(frame).toBeHidden();
   await pick(page, "SL-3 R/B");
   await expect(frame).toBeVisible();
-  await expect.poll(async () => (await frame.boundingBox())!.width).toBeGreaterThan(33);
+  await expect.poll(async () => (await frame.boundingBox())!.width).toBeGreaterThan(60);
   await expect(page.locator("#labels")).toContainText("Most likely, ± 2 hours");
 });
 

@@ -207,6 +207,30 @@ button.strong, button[aria-pressed="true"], button:active { text-shadow: none; }
 #on { font-size: 20px; padding: 15px 28px 10px; }
 #quiet { margin-top: 16px; }
 
+/* POWER ON: a bright line crosses the dark tube and opens into the picture, then the parts come in one
+   by one. Each part dips only once, so nothing flashes fast. sound.ts places a relay click at each. */
+.waking #boot { transition: none; }
+.waking #globe { animation: tube 1s .1s both; }
+@keyframes tube {
+  0% { clip-path: inset(50% 50%); filter: brightness(2.2); }
+  30% { clip-path: inset(49.8% 0); animation-timing-function: cubic-bezier(.2, .8, .2, 1); }
+  75% { clip-path: inset(0); filter: brightness(1.6); }
+  100% { clip-path: inset(0); filter: none; }
+}
+#terminal.waking::before {
+  content: ""; position: fixed; z-index: 1; left: 0; right: 0; top: 50%; height: 3px; margin-top: -1.5px;
+  background: var(--line); box-shadow: 0 0 18px 3px var(--soft); animation: line .75s .1s both; pointer-events: none;
+}
+@keyframes line {
+  0% { scale: 0 1; } 40% { scale: 1 1; opacity: 1; } 100% { scale: 1 1; opacity: 0; }
+}
+.waking :is(#top, .panel, #labels, #mobile) { animation: part .35s both; }
+.waking #top { animation-delay: .85s; }
+.waking :is(#left, #mobile) { animation-delay: 1.1s; }
+.waking #right { animation-delay: 1.35s; }
+.waking #labels { animation-delay: 1.6s; }
+@keyframes part { 0% { opacity: 0; } 35% { opacity: .8; } 55% { opacity: .25; } 100% { opacity: 1; } }
+
 #terminal[data-state="loading"] > :is(.panel, #top, #labels, #mobile) { visibility: hidden; }
 
 @media (max-width: 1000px) {

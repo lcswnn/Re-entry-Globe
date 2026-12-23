@@ -16,6 +16,50 @@ test("entering without sound leaves sound off", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Sound: off" })).toBeVisible();
 });
 
+test("the terminal warms up in parts, then settles", async ({ page }) => {
+  await enter(page);
+  const terminal = page.locator("#terminal");
+  await expect(terminal).toHaveClass(/waking/);
+  await expect(terminal).not.toHaveClass(/waking/);
+  await expect(page.locator("#left")).toHaveCSS("opacity", "1");
+  await expect(page.locator("#globe")).toHaveCSS("clip-path", "none");
+});
+
+test("with reduced motion the terminal is simply there", async ({ browser }) => {
+  const page = await browser.newPage({ reducedMotion: "reduce" });
+  await enter(page);
+  await expect(page.locator("#terminal")).toHaveAttribute("data-state", "ready");
+  await expect(page.locator("#terminal")).not.toHaveClass(/waking/, { timeout: 1 });
+  await page.close();
+});
+
+test("buttons sound when pressed and when let go, and are silent with sound off", async ({ page }) => {
+  await page.addInitScript(() => {
+    const real = AudioScheduledSourceNode.prototype.start;
+    Object.assign(window, { sounds: 0 });
+    AudioBufferSourceNode.prototype.start = OscillatorNode.prototype.start = function (this: AudioScheduledSourceNode, when?: number) {
+      (window as unknown as { sounds: number }).sounds++;
+      real.call(this, when);
+    };
+  });
+  const added = async (act: () => Promise<unknown>) => {
+    const count = () => page.evaluate(() => (window as unknown as { sounds: number }).sounds);
+    const before = await count();
+    await act();
+    return (await count()) - before;
+  };
+  await serve(page);
+  await page.goto("/");
+  await page.getByRole("button", { name: "POWER ON" }).click();
+  await page.getByRole("button", { name: /^Old screen/ }).hover();
+  expect(await added(() => page.mouse.down())).toBeGreaterThan(0);
+  expect(await added(() => page.mouse.up())).toBeGreaterThan(0);
+  expect(await added(() => page.keyboard.press("Enter"))).toBeGreaterThan(0);
+  await page.getByRole("button", { name: "Sound: on" }).click();
+  await page.getByRole("button", { name: /^Old screen/ }).hover();
+  expect(await added(async () => { await page.mouse.down(); await page.mouse.up(); await page.keyboard.press("Enter"); })).toBe(0);
+});
+
 test("a link opens its object directly, with sound off", async ({ page }) => {
   await serve(page);
   await page.goto("/#5118");
@@ -34,10 +78,20 @@ test("the card states chance, level, time, margin and the label", async ({ page 
   await pick(page, "SL-3 R/B");
   const c = card(page);
   await expect(c.getByRole("img", { name: "9.5%" })).toBeVisible();
-  for (const text of ["San Francisco Oceanic", "5% or more", "Estimated re-entry", "± 2 hours", "Educational estimate. Not aviation advice."])
+  for (const text of ["San Francisco Oceanic", "Watch level", "not unusual", "Estimated re-entry", "± 2 hours", "Educational estimate. Not aviation advice."])
     await expect(c).toContainText(text);
   await expect(c).toContainText(/Mass\s*Unknown/);
   await expect(c).not.toContainText(/OPEN|CLOSE|ETA|landing time/);
+});
+
+test("a smaller airspace at the high level leads, ahead of a likelier huge one", async ({ page }) => {
+  const base = located();
+  const chances = [...base.fall!.chances.slice(0, 1), { id: "LECM", name: "Madrid", p: 0.061 }];
+  await enter(page, feedOf([{ ...base, fall: { ...base.fall!, chances } }]));
+  await expect(page.getByRole("list")).toContainText("High level over Madrid");
+  await pick(page, "SL-3 R/B");
+  await expect(card(page).getByRole("img", { name: "6.1%" })).toBeVisible();
+  await expect(card(page)).toContainText("San Francisco Oceanic is likelier, at 9.5%, but that is normal for its size.");
 });
 
 test("too early to say where: no percentage and no place", async ({ page }) => {
@@ -106,7 +160,7 @@ test("a prediction that could not be renewed is marked", async ({ page }) => {
 
 test("once the likeliest moment has passed, no spot or percentage is shown", async ({ page }) => {
   await enter(page, feedOf([passed()]));
-  await expect(page.getByRole("list")).not.toContainText("5% or more");
+  await expect(page.getByRole("list")).not.toContainText("Watch level");
   await pick(page, "SL-3 R/B");
   const c = card(page);
   await expect(c).toContainText("Could be falling now");
