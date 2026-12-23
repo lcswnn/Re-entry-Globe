@@ -6,7 +6,9 @@ export default defineConfig({
   testDir: "e2e",
   fullyParallel: true,
   workers: 4,
-  timeout: 30_000,
+  timeout: process.env.CI ? 60_000 : 30_000,
+  // GitHub runs four browsers on a small machine, where loading alone can take over 5 seconds.
+  expect: { timeout: process.env.CI ? 15_000 : 5_000 },
   reporter: [["list"]],
   use: {
     ...devices["Desktop Chrome"],
