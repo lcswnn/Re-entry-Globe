@@ -255,7 +255,7 @@ export class Globe {
   private wanted() {
     const f = this.focus;
     if (this.mode === "home" || !f) {
-      const narrow = Math.max(1, 1.05 / this.camera.aspect);
+      const narrow = Math.max(1, 0.88 / this.camera.aspect);
       return { pos: V(this.home.lon, this.home.lat, this.home.dist * narrow), target: new THREE.Vector3(), up: new THREE.Vector3(0, 1, 0) };
     }
     // Side-on: stand off to one side of the focus with the ground "below", so the horizon curves behind it.

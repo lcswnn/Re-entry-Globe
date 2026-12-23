@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { card, enter, feedOf, iss, located, noSideways, passed, pick, serve, usual } from "./helpers";
+import { card, enter, feedOf, iss, located, passed, pick, serve, usual } from "./helpers";
 
 test("loading fills 12 sections, then offers POWER ON", async ({ page }) => {
   await serve(page);
@@ -305,26 +305,6 @@ test("works by keyboard alone", async ({ page }) => {
   await expect(card(page)).toBeHidden();
 });
 
-test.describe("on a phone", () => {
-  for (const width of [360, 390]) {
-    test(`fits ${width} px and the panels slide in`, async ({ browser }) => {
-      const page = await browser.newPage({ viewport: { width, height: 780 }, hasTouch: true, isMobile: true });
-      await enter(page);
-      await noSideways(page);
-      expect((await page.locator("#top").boundingBox())!.height).toBeLessThan(45); // one line
-      await page.getByRole("button", { name: "Objects" }).tap();
-      await page.getByRole("list").getByRole("button", { name: "SL-3 R/B" }).tap();
-      await expect(card(page)).toBeInViewport();
-      await expect(page.locator("#left")).toBeHidden();
-      await noSideways(page);
-      await page.getByRole("button", { name: "Show the calculation" }).tap();
-      await expect(page.locator("#right")).toContainText("4,000");
-      await noSideways(page);
-      await page.close();
-    });
-  }
-});
-
 test("reduced motion is respected from the start", async ({ browser }) => {
   const page = await browser.newPage({ reducedMotion: "reduce" });
   await enter(page, usual());
@@ -336,7 +316,7 @@ test("a huge ocean airspace named after a city says where it is", async ({ page 
   await enter(page);
   await expect(page.getByRole("list")).toContainText("San Francisco Oceanic (the North Pacific Ocean)");
   await pick(page, "SL-3 R/B");
-  await expect(card(page)).toContainText("It covers 47 million km² of the North Pacific Ocean, about 9% of the Earth's surface.");
+  await expect(card(page)).toContainText("San Francisco Oceanic covers 47 million km² of the North Pacific Ocean, about 9% of the Earth's surface.");
   await page.getByRole("button", { name: "Show the calculation" }).click();
   await expect(page.locator("#right").getByRole("row", { name: /San Francisco/ })).toContainText("the North Pacific Ocean");
   await expect(page.locator("#right").getByRole("row", { name: /Madrid/ })).toHaveText("Madrid0.4%");

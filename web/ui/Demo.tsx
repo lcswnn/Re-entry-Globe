@@ -25,7 +25,8 @@ function Teletype({ text, still }: { text: string; still: boolean }) {
   return (
     <p className="tele">
       <span className="hear">{text}</span>
-      <span aria-hidden="true">{still ? text : text.slice(0, shown)}</span>
+      {/* The rest is there but unseen, so the panel is full size from the start. */}
+      <span aria-hidden="true">{still ? text : <>{text.slice(0, shown)}<span className="unseen">{text.slice(shown)}</span></>}</span>
     </p>
   );
 }
@@ -37,6 +38,7 @@ interface Props { step: number; call: Call | null; still: boolean; onStep: (step
 
 export function Demo({ step, call, still, onStep, onCall, onExit }: Props) {
   const s = STEPS[step];
+  const last = step === STEPS.length - 1;
   const title = useRef<HTMLHeadingElement>(null);
   useEffect(() => title.current?.focus({ preventScroll: true }), [step]);
   return (
@@ -48,12 +50,12 @@ export function Demo({ step, call, still, onStep, onCall, onExit }: Props) {
           <div><p>You said</p><PixelText text={call} level={call === "CLOSE" ? 2 : 0} /></div>
           <div><p>Spain and France</p><PixelText text="CLOSE" level={2} /></div>
           <div><p>The model</p><PixelText text={oneDecimalPct(top)} level={levelOf(top)} /></div>
-          <p>Run on the last orbit published before 08:00 UTC that day, when the stage was still up. Chance it falls there: Spain {oneDecimalPct(spain)}, France {oneDecimalPct(france)}. Its full OPEN or CLOSE call arrives when flight data is added. {ADVICE}</p>
         </div>
       )}
       <Teletype key={step} text={s.text} still={still} />
-      {s.kind === "reveal" && (
-        <p className="why"><b>Why only {oneDecimalPct(top)}?</b> The stage would cross Spain in about two minutes, and it could have fallen at any time over seven hours. Spain and France closed because the harm could have been severe, not because a hit was likely.</p>
+      {s.kind === "reveal" && <p className="why">The model&rsquo;s figure is the chance that it fell over Spain. {ADVICE}</p>}
+      {s.kind === "why" && (
+        <p className="why">Run on the last orbit published before 08:00 UTC that day, when the stage was still up. Chance it falls there: Spain {oneDecimalPct(spain)}, France {oneDecimalPct(france)}. Its full OPEN or CLOSE call arrives when flight data is added. {ADVICE}</p>
       )}
       {s.sources.length > 0 && (
         <p className="src">
@@ -69,7 +71,7 @@ export function Demo({ step, call, still, onStep, onCall, onExit }: Props) {
         ) : (
           <>
             {step > 0 && <button onClick={() => onStep(step - 1)}>Back</button>}
-            <button className="strong" onClick={() => (s.kind === "reveal" ? onExit() : onStep(step + 1))}>{s.kind === "reveal" ? "Finish" : "Next"}</button>
+            <button className="strong" onClick={() => (last ? onExit() : onStep(step + 1))}>{last ? "Finish" : "Next"}</button>
           </>
         )}
         <span className="count">Step {step + 1} of {STEPS.length}</span>

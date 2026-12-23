@@ -2,8 +2,8 @@ import { expect, test } from "vitest";
 import { apart } from "@/globe/orbit";
 import { DEMO_LANDS, STEPS, demoBody, demoPath, demoTime } from "./steps";
 
-test("six steps: four of story, the choice, the reveal", () => {
-  expect(STEPS.map((s) => s.kind)).toEqual(["story", "story", "story", "story", "choice", "reveal"]);
+test("seven steps: four of story, the choice, the reveal, the reason", () => {
+  expect(STEPS.map((s) => s.kind)).toEqual(["story", "story", "story", "story", "choice", "reveal", "why"]);
 });
 test("every story and reveal step has a source", () => {
   for (const s of STEPS.filter((s) => s.kind !== "choice")) {
@@ -24,7 +24,7 @@ test("the path does not give away the ending before the reveal", () => {
   const end = demoBody.at(DEMO_LANDS);
   STEPS.forEach((s, i) => {
     const last = demoPath(i).at(-1)!;
-    if (s.kind === "reveal") {
+    if (s.kind === "reveal" || s.kind === "why") {
       expect(last.height).toBeCloseTo(0, 5);
       expect(apart([last.lon, last.lat], end)).toBeLessThan(0.1);
     } else {

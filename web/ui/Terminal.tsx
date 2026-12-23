@@ -1,6 +1,6 @@
 "use client";
 // The whole terminal: loads the parts, holds what is selected, and keeps the globe and panels in step.
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { DEMO_LANDS, STEPS, demoBody, demoPath, demoTime } from "@/demo/steps";
 import { Airspaces } from "@/globe/airspaces";
 import { bodyOf, dialEnd, scene } from "@/globe/body";
@@ -13,7 +13,7 @@ import { Calculation, HowItWorks } from "./Details";
 import { type Filter, LeftBar, isShown } from "./LeftBar";
 import { ObjectCard } from "./ObjectCard";
 import { OldScreen } from "./OldScreen";
-import { DIAL_MAX, RightBar } from "./RightBar";
+import { DIAL_MAX, RightBar, TimeDial } from "./RightBar";
 import * as snd from "./sound";
 
 const REFRESH_MS = 300_000;
@@ -24,7 +24,19 @@ const WAKE_MS = 2000; // as long as the .waking rules in globals.css
 const FEED_WAIT_MS = 10_000;
 const AIRSPACES_WAIT_MS = 30_000; // about 600 KB
 
-const isSmall = () => matchMedia("(max-width: 1000px)").matches;
+const SMALL = "(max-width: 1000px)"; // as in globals.css
+const isSmall = () => matchMedia(SMALL).matches;
+const onSmall = (changed: () => void) => {
+  const m = matchMedia(SMALL);
+  m.addEventListener("change", changed);
+  return () => m.removeEventListener("change", changed);
+};
+/** On a phone: the middle of the space between the title and whatever lies over the bottom of the globe. */
+function clearMiddle(): number {
+  const tops = [...document.querySelectorAll("#demo, .panel.open, #card")].map((e) => e.getBoundingClientRect()).filter((b) => b.height > 0).map((b) => b.top);
+  const top = document.getElementById("top")!.getBoundingClientRect().bottom;
+  return tops.length ? (top + Math.min(...tops)) / 2 : innerHeight / 2;
+}
 
 async function loadFeed(): Promise<Feed> {
   const r = await fetch("/api/objects", { signal: AbortSignal.timeout(FEED_WAIT_MS) });
@@ -62,6 +74,7 @@ export function Terminal() {
   const [showBurn, setShowBurn] = useState(false);
   const [detail, setDetail] = useState<"calculation" | "how" | null>(null);
   const [panel, setPanel] = useState<"left" | "right" | null>(null);
+  const small = useSyncExternalStore(onSmall, isSmall, () => false);
   const [waking, setWaking] = useState(false);
   const [sound, setSoundOn] = useState(false);
   const [still, setStill] = useState(false);
@@ -247,7 +260,7 @@ export function Terminal() {
     globe.clearSelection();
     globe.focusOn("demo");
     globe.dotted(demoPath(step));
-    if (s.kind === "reveal") globe.addPulse(...demoBody.at(DEMO_LANDS));
+    if (s.kind === "reveal" || s.kind === "why") globe.addPulse(...demoBody.at(DEMO_LANDS));
     globe.go(...s.view);
   }, [globe, step]);
 
@@ -259,8 +272,8 @@ export function Terminal() {
     if (!globe) return;
     const layout = () => {
       globe.resize();
-      if (inDemo) globe.shiftTo(0, innerHeight * (isSmall() ? 0.25 : 0.17));
-      else if (isSmall()) globe.shiftTo(0, hasSelection ? innerHeight * 0.24 : 0);
+      if (isSmall()) return; // the frame loop keeps the globe in the clear part of the screen
+      if (inDemo) globe.shiftTo(0, innerHeight * 0.17);
       else globe.shiftTo(hasSelection ? 162 : 0, 0);
     };
     layout();
@@ -279,6 +292,7 @@ export function Terminal() {
       if (s) el.style.transform = `translate(${Math.round(s.x + dx)}px, ${Math.round(s.y + dy)}px)`;
     };
     const loop = (t: number) => {
+      if (isSmall()) globe.shiftTo(0, innerHeight / 2 - clearMiddle());
       const dt = Math.min(0.25, (t - last) / 1000); // real time even at 4 frames a second, but no leap after a pause
       last = t;
       const wall = Date.now();
@@ -344,7 +358,7 @@ export function Terminal() {
   // ---------- time dial ----------
   const showHint = () => {
     if (!hint) snd.buzz();
-    setHint(isSmall() ? "Pick an object first. Tap Objects below to choose one." : "Pick an object first, from the list or the globe.");
+    setHint("Pick an object first, from the list or the globe.");
     clearTimeout(hintTimer.current);
     hintTimer.current = setTimeout(() => setHint(""), 5000);
   };
@@ -359,11 +373,15 @@ export function Terminal() {
     if (isSmall()) setPanel("right");
   };
   const toggle = (set: (f: (v: boolean) => boolean) => void) => () => set((v) => !v);
+  const timeDial = (
+    <TimeDial item={selected} now={now} dial={dial} dialEnd={selected ? dialEnd(selected, now) : 0} hint={hint} onDial={onDial}
+      onDialPress={() => { if (!selected) showHint(); }} />
+  );
   const stale = !!feed && (!feed.updatedAt || now.getTime() - Date.parse(feed.updatedAt) > STALE_MS);
 
   return (
     <div id="terminal" data-state={inDemo ? "demo" : phase === "ready" ? "ready" : "loading"} className={still ? "still" : waking ? "waking" : ""}>
-      <canvas id="globe" ref={canvas} aria-label="3D outline globe. Drag to turn it, scroll to zoom. Use the object list to select an object." />
+      <canvas id="globe" ref={canvas} onPointerDown={() => setPanel(null)} aria-label="3D outline globe. Drag to turn it, scroll to zoom. Use the object list to select an object." />
       {running && !globe && !inDemo && !selected && <p id="flat">{"This browser can't draw the globe. The list still works."}</p>}
       <div id="labels" aria-hidden="true">
         {items.map((i) => (
@@ -378,21 +396,21 @@ export function Terminal() {
       <header id="top">
         <h1>Re-entry Globe</h1>
         <Clock />
+        {small && !inDemo && <button className="strong" onClick={startDemo}>Play Demo</button>}
         {!inDemo && feed?.updatedAt && <p id="tag" className={stale ? "stale" : ""}><span>Last updated </span>{ago(feed.updatedAt, now)}</p>}
       </header>
 
       <LeftBar open={panel === "left"} items={items} failed={failed} stale={stale} updatedAt={feed?.updatedAt ?? null} leftOut={feed?.leftOut ?? 0} now={now} selected={picked} filter={filter} showBurn={showBurn}
         onFilter={(f) => { setFilter(f); }} onBurn={toggle(setShowBurn)} onPick={select}
         onHome={() => { setPanel(null); deselect(); }} />
-      <RightBar open={panel === "right"} onBack={() => { setDetail(null); }}
+      <RightBar open={panel === "right"} onBack={() => { setDetail(null); if (small && detail === "calculation") setPanel(null); }}
         detail={detail === "how" ? <HowItWorks /> : detail === "calculation" && located ? <Calculation item={selected} now={now} /> : null}
-        item={selected} now={now} dial={dial} dialEnd={selected ? dialEnd(selected, now) : 0} hint={hint} onDial={onDial}
-        onDialPress={() => { if (!selected) showHint(); }}
+        small={small} timeDial={timeDial}
         sound={sound} still={still} old={old} onSound={() => { changeSound(!sound); if (!sound) snd.press(); }} onStill={toggle(setStill)} onOld={toggle(setOld)}
         onPlay={startDemo} onHow={() => openDetail("how")} />
 
       {selected && !inDemo && (
-        <ObjectCard ref={card} item={selected} now={now} ground={ground} canFly={!!globe && !!selected.fall?.track.length}
+        <ObjectCard ref={card} hidden={small && panel !== null} timeDial={small && timeDial} item={selected} now={now} ground={ground} canFly={!!globe && !!selected.fall?.track.length}
           onClose={() => { deselect(); }} onCalculation={() => openDetail("calculation")}
           onView={() => { snd.swing(); setGround(!ground); }} />
       )}
@@ -406,8 +424,8 @@ export function Terminal() {
 
       <nav id="mobile" aria-label="Panels">
         {(["left", "right"] as const).map((side) => (
-          <button key={side} aria-pressed={panel === side} onClick={() => { setPanel(panel === side ? null : side); }}>
-            {side === "left" ? "Objects" : "Demo and tools"}
+          <button key={side} aria-pressed={panel === side} onClick={() => { setDetail(null); setPanel(panel === side ? null : side); }}>
+            {side === "left" ? "Objects" : "Settings"}
           </button>
         ))}
       </nav>

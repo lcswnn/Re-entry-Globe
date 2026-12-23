@@ -1,4 +1,4 @@
-import type { Ref } from "react";
+import type { ReactNode, Ref } from "react";
 import { heightAt, speedAt } from "@/globe/orbit";
 import { HUGE, earthShare } from "@/lib/places";
 import type { Item } from "@/lib/types";
@@ -13,17 +13,22 @@ const WHAT: Record<Item["kind"], string> = {
 };
 
 interface Props {
-  item: Item; now: Date; ground: boolean; canFly: boolean; ref: Ref<HTMLElement>;
+  item: Item; now: Date; ground: boolean; canFly: boolean; ref: Ref<HTMLElement>; hidden: boolean;
+  timeDial: ReactNode; // on phones, where there is no right bar beside the globe
   onClose: () => void; onCalculation: () => void; onView: () => void;
 }
 
-export function ObjectCard({ item, now, ground, canFly, ref, onClose, onCalculation, onView }: Props) {
+export function ObjectCard({ item, now, ground, canFly, ref, hidden, timeDial, onClose, onCalculation, onView }: Props) {
   const { fall } = item;
   const s = stage(item, now);
   const chances = s === "located" ? chancesNow(fall!, now) : [];
   const top = headline(chances);
   const likeliest = chances[0];
   const huge = top && HUGE[top.id];
+  const about: string[] = [];
+  if (top && top.id !== likeliest.id) about.push(`${likeliest.name} is likelier, at ${oneDecimalPct(likeliest.p)}, but that is normal for its size.`);
+  if (huge) about.push(`${top.name} covers ${huge.area} million km² of ${huge.where}, about ${earthShare(huge.area)}% of the Earth's surface.`);
+  if (top && top.p >= ACT && levelOver(top) === 1) about.push("For an area that big, this chance is not unusual.");
   const stats: [string, string][] = [];
   if (fall && s === "passed") stats.push(["Window ends", utc(fall.highAt)]);
   if (fall && (s === "located" || s === "too_early")) stats.push(["Estimated re-entry", utc(fall.nominalAt)], ["Margin", `± ${span(fall.marginH)}`]);
@@ -38,23 +43,21 @@ export function ObjectCard({ item, now, ground, canFly, ref, onClose, onCalculat
     ["Launched", item.launched?.slice(0, 4) ?? "Unknown"],
   );
   return (
-    <article id="card" ref={ref} aria-live="polite">
+    <article id="card" ref={ref} hidden={hidden} aria-live="polite">
       <button className="close" aria-label="Close card" onClick={onClose}>X</button>
       <h2>{item.name}</h2>
-      <p>{WHAT[item.kind]}</p>
+      <p className="what">{WHAT[item.kind]}</p>
       {s === "too_early" && <p className="state"><b>Too early to say where.</b> The margin is still over 12 hours, which is many laps of the Earth.</p>}
       {s === "passed" && <p className="state"><b>Could be falling now.</b> The likeliest moment has passed, with no fall reported yet. The next update will work out a new time and place.</p>}
       {(s === "overdue" || item.kind === "iss") && <p className="state"><b>{timing(item, now)}</b></p>}
       {top && (
         <div className="call">
           <PixelText text={oneDecimalPct(top.p)} level={levelOver(top)} />
-          <p>
-            <b>{LEVEL_WORDS[levelOver(top)]}.</b> Chance it falls over {top.name}{top.id === likeliest.id ? ", the likeliest airspace." : `. ${likeliest.name} is likelier, at ${oneDecimalPct(likeliest.p)}, but that is normal for its size.`}
-            {huge && ` It covers ${huge.area} million km² of ${huge.where}, about ${earthShare(huge.area)}% of the Earth's surface.`}
-            {top.p >= ACT && levelOver(top) === 1 && " For an area that big, this chance is not unusual."}
-          </p>
+          <p><b>{LEVEL_WORDS[levelOver(top)]}.</b> Chance it falls over {top.name}{top.id === likeliest.id && ", the likeliest airspace"}.</p>
         </div>
       )}
+      {timeDial}
+      {about.length > 0 && <p className="about">{about.join(" ")}</p>}
       {s === "located" && (
         <div className="row">
           <button onClick={onCalculation}>Show the calculation</button>

@@ -63,7 +63,12 @@ Links straight to an object or to the demo skip the POWER ON step and open with 
 - **Left bar:** filters, object list, related buttons. Starlinks are hidden behind a "burns up" filter.
 - **Right bar:** Play Demo, settings (including sound and reduced motion), time dial, "Is it near me?" and How it works.
 - **Time dial with nothing selected:** the marker stays put and a pop-up pointing at it says to pick an object first.
-- **Phones:** the bars become panels that slide in over the globe. The owner was told this reading and did not object.
+- **Phones** (reworked on 23 December 2026 after the owner tried it on one):
+  - The globe keeps the top of the screen. One sheet at a time lies over the bottom, and the globe centres itself in the space above it.
+  - PLAY DEMO is always at the top right. EXIT DEMO takes its place during the demo.
+  - A selected object's sheet takes at most about a third of the screen. It shows the name, the chance and the time dial; the rest is a scroll away. The time dial is only here.
+  - OBJECTS and SETTINGS at the bottom open half-height menus, which take the sheet's place. Touching the globe closes them.
+  - The demo never needs scrolling, down to a 375 by 553 screen, and never covers the rocket.
 
 ### Selecting an object
 
@@ -100,6 +105,7 @@ The visitor clicks through each step at their own pace while the camera moves an
 4. Spain and France restrict airspace, and the delays build.
 5. **The visitor makes the call: OPEN or CLOSE.**
 6. The reveal, in order: what the model says, what Spain and France did, and where the stage fell: the Pacific, at 10:01 UTC.
+7. Why the model's chance was so low.
 
 The verdict must be the model's genuine output, using only information available at the time. It must not be tuned to suit the story. Where sources disagree, the step shows both figures.
 
