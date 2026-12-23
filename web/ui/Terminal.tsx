@@ -22,7 +22,8 @@ const STALE_MS = 6 * 3600_000;
 const DEMO_FLIGHT_MS = 2600;
 const WAKE_MS = 2000; // as long as the .waking rules in globals.css
 const FEED_WAIT_MS = 10_000;
-const AIRSPACES_WAIT_MS = 30_000; // about 600 KB
+const MAP_WAIT_MS = 30_000; // about 750 KB in all
+const mapFile = (url: string) => fetch(url, { signal: AbortSignal.timeout(MAP_WAIT_MS) }).then((r) => r.json());
 
 const SMALL = "(max-width: 1000px)"; // as in globals.css
 const isSmall = () => matchMedia(SMALL).matches;
@@ -159,7 +160,10 @@ export function Terminal() {
       () => made?.buildOutlines("coast"),
       () => made?.buildOutlines("border"),
       () => loadFeed().then((f) => { loaded = f; if (!stopped) setFeed(f); }, () => { if (!stopped) setFailed(true); }),
-      () => made && fetch("/airspaces.geojson", { signal: AbortSignal.timeout(AIRSPACES_WAIT_MS) }).then((r) => r.json()).then((d) => { if (!stopped) setAirspaces(new Airspaces(d)); }, () => {}),
+      () => made && Promise.all([
+        mapFile("/airspaces.geojson").then((d) => { if (!stopped) setAirspaces(new Airspaces(d)); }, () => {}),
+        mapFile("/relief.json").then((d) => { if (!stopped) made?.buildRelief(d); }, () => {}),
+      ]),
       () => { made?.put(demoBody, demoTime(STEPS[0].minute)); made?.show("demo", false); },
       () => { made?.resize(); made?.go("home"); },
       () => { made?.frame(0, 0); },

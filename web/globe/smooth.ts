@@ -42,7 +42,7 @@ function average(arc: LonLat[], width: number): LonLat[] {
 
   const out = even.map((p, i): LonLat => {
     // Narrower near a fixed end, so the line runs into it, and on small islands, so they keep their size.
-    const w = Math.min(width, closed ? length / 20 : (Math.min(i, n - i) * step) / 3);
+    const w = Math.min(width, closed ? length / 14 : (Math.min(i, n - i) * step) / 3);
     const reach = Math.floor((3 * w) / step);
     let x = 0, y = 0, sum = 0;
     for (let j = -reach; j <= reach; j++) {

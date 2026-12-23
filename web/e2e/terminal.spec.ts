@@ -280,6 +280,15 @@ test("a font and a globe that fail to download do not stop the terminal", async 
   await expect(card(page)).toContainText("San Francisco Oceanic");
 });
 
+test("map files that fail to download do not stop the terminal", async ({ page }) => {
+  const asked: string[] = [];
+  await page.route(/(airspaces\.geojson|relief\.json)$/, (r) => { asked.push(new URL(r.request().url()).pathname); return r.abort(); });
+  await enter(page);
+  await pick(page, "SL-3 R/B");
+  await expect(card(page)).toContainText("San Francisco Oceanic");
+  expect(asked.sort()).toEqual(["/airspaces.geojson", "/relief.json"]);
+});
+
 test("a feed that never answers is given up on", async ({ page }) => {
   await page.route("**/api/objects", () => {}); // left hanging
   await page.goto("/");
@@ -323,7 +332,7 @@ test("the calculation lists the runs and each airspace's share", async ({ page }
 test("How it works covers method, accuracy, sources and licences", async ({ page }) => {
   await enter(page);
   await page.getByRole("button", { name: "How it works" }).click();
-  for (const text of ["4,000", "Accuracy", "90 rocket bodies", "94% of 312 predictions", "80 km", "6 hours to 10 days", "Space-Track", "CelesTrak", "VAT-Spy", "CC BY-SA 4.0", "not an official source", "NRLMSIS", "SIL Open Font License"])
+  for (const text of ["4,000", "Accuracy", "90 rocket bodies", "94% of 312 predictions", "80 km", "6 hours to 10 days", "Space-Track", "CelesTrak", "VAT-Spy", "NOAA", "CC BY-SA 4.0", "not an official source", "NRLMSIS", "SIL Open Font License"])
     await expect(page.locator("#right")).toContainText(text);
 });
 

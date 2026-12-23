@@ -197,17 +197,17 @@ button.strong, button[aria-pressed="true"], button:active { text-shadow: none; }
 #boot { position: fixed; inset: 0; z-index: 10; display: grid; place-items: center; background: var(--blue); }
 #boot > div { grid-area: 1 / 1; display: grid; justify-items: center; }
 #boot.done { opacity: 0; pointer-events: none; visibility: hidden; transition: opacity .7s, visibility 0s .7s; }
-#loadtext { font-size: 38px; margin-bottom: 26px; }
+#loadtext { font-size: 26px; margin-bottom: 16px; }
 #bar {
-  display: grid; grid-template-columns: repeat(12, 1fr); gap: 5px;
-  width: min(460px, 82vw); height: 54px; padding: 7px; border: 2.5px solid var(--line); border-radius: 999px;
+  display: grid; grid-template-columns: repeat(12, 1fr); gap: 4px;
+  width: min(300px, 74vw); height: 36px; padding: 5px; border: 2px solid var(--line); border-radius: 999px;
 }
-#bar i { border: 1.5px solid color-mix(in srgb, var(--soft) 45%, transparent); }
+#bar i { border: 1px solid color-mix(in srgb, var(--soft) 45%, transparent); }
 #bar i.lit { background: var(--line); border-color: var(--line); }
 #bar i:first-child { border-radius: 999px 0 0 999px; }
 #bar i:last-child { border-radius: 0 999px 999px 0; }
-#on { font-size: 20px; padding: 15px 28px 10px; }
-#quiet { margin-top: 16px; }
+#on { font-size: 17px; padding: 13px 23px 9px; }
+#quiet { margin-top: 12px; }
 
 /* POWER ON: a bright line crosses the dark tube and opens into the picture, then the parts come in one
    by one. Each part dips only once, so nothing flashes fast. sound.ts places a relay click at each. */

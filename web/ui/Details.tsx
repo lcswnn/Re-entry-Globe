@@ -52,7 +52,8 @@ export function HowItWorks() {
       <h2>Sources</h2>
       <p>Orbits, catalogue and solar activity: <Out to="https://celestrak.org">CelesTrak</Out>. Past orbits, for the accuracy check and the demo: <Out to="https://www.space-track.org">Space-Track</Out>.</p>
       <p>Airspace boundaries: adapted from the <Out to="https://github.com/vatsimnetwork/vatspy-data-project">VAT-Spy Data Project</Out>, <Out to="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</Out>. Flight-simulation volunteers made them. They are not an official source.</p>
-      <p>Country outlines: <Out to="https://www.naturalearthdata.com">Natural Earth</Out>, public domain.</p>
+      <p>Country outlines: <Out to="https://www.naturalearthdata.com">Natural Earth</Out>, public domain, drawn softer than they really are.</p>
+      <p>Faint height and depth lines: <Out to="https://www.ncei.noaa.gov/products/etopo-global-relief-model">NOAA ETOPO1</Out>, simplified. For looks only.</p>
       <p>Lettering: <Out to="/fonts/routed-gothic-LICENSE.md">Routed Gothic</Out>, <Out to="/fonts/josefin-sans-LICENSE.txt">Josefin Sans</Out> and <Out to="/fonts/overpass-LICENSE.txt">Overpass</Out>, under the SIL Open Font License.</p>
       <h2>Please note</h2>
       <p>Educational estimate. Not aviation advice. This site has no link to any space or aviation agency.</p>

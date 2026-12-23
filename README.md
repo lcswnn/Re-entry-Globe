@@ -61,4 +61,5 @@ npm run build && npm run e2e
 - Atmosphere model: NRLMSIS 2.1, through [pymsis](https://github.com/SWxTREC/pymsis)
 - Airspace boundaries: adapted from the [VAT-Spy Data Project](https://github.com/vatsimnetwork/vatspy-data-project), CC BY-SA 4.0. Not an official source; see `data/README.md`
 - Country outlines: [Natural Earth](https://www.naturalearthdata.com), public domain
+- Height and depth lines: [NOAA ETOPO1](https://www.ncei.noaa.gov/products/etopo-global-relief-model), free to reuse; see `data/README.md`
 - Lettering: Routed Gothic, Josefin Sans and Overpass, SIL Open Font License; licences in `web/public/fonts/`

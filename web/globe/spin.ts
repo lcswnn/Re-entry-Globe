@@ -3,7 +3,7 @@ const RECENT = 100; // ms of the drag that decide the speed
 const HELD = 80; // ms without moving before letting go that mean it was put down
 const FASTEST = 2500; // pixels per second
 const START = 30; // slower than this and it was put down, not thrown
-const STOP = 3;
+const DRAG = 60; // pixels per second lost every second, however slow it goes: this is what brings it to rest
 
 export class Spin {
   turning = false;
@@ -47,12 +47,16 @@ export class Spin {
   /** How many pixels of dragging the next dt seconds are worth. A larger glide spins for longer. */
   step(dt: number, glide: number): [number, number] {
     if (!this.turning) return [0, 0];
-    const left = Math.exp(-dt / glide); // exact, so the frame rate makes no difference
-    const d = glide * (1 - left);
+    // Air-like resistance plus steady friction, worked out exactly, so the frame rate makes no difference.
+    const speed = Math.hypot(this.vx, this.vy), rub = DRAG * glide;
+    const t = Math.min(dt, glide * Math.log(1 + speed / rub)); // it stops at the second of these
+    const left = Math.exp(-t / glide);
+    const d = ((speed + rub) * glide * (1 - left) - rub * t) / speed;
     const moved: [number, number] = [this.vx * d, this.vy * d];
-    this.vx *= left;
-    this.vy *= left;
-    if (Math.hypot(this.vx, this.vy) < STOP) this.turning = false;
+    const k = ((speed + rub) * left - rub) / speed;
+    this.vx *= k;
+    this.vy *= k;
+    if (t < dt) this.turning = false;
     return moved;
   }
 }

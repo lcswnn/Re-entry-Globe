@@ -42,5 +42,6 @@ next-env.d.ts
 
 # copied from ../data by scripts/copy-data.mjs
 /public/airspaces.geojson
+/public/relief.json
 /test-results
 /playwright-report

@@ -6,10 +6,11 @@ import type { Airspaces } from "./airspaces";
 import { type Body, type Dot, type Glow, type Scene } from "./body";
 import { type HomeView, type View, dragHome, dragOrbit, sideOn } from "./camera";
 import { type LonLat, vec } from "./orbit";
+import { type Relief, points } from "./relief";
 import { type World, onCut, smooth } from "./smooth";
 import { Spin } from "./spin";
 
-const world = smooth(atlas as unknown as World, 0.2); // softer than the real coast, by about 20 km
+const world = smooth(atlas as unknown as World, 0.35); // softer than the real coast, by about 40 km
 
 const LINE = new THREE.Color("#f1f5ff");
 const AMBER = new THREE.Color("#ffbe3d");
@@ -18,7 +19,7 @@ const BLUE = new THREE.Color("#1337a5");
 const DEEP = new THREE.Color("#0f2d92");
 const BODY = 0.0125; // drawn size: heights are true to life, but at true size an object would be far too small to see
 const CLOSE = 0.455; // camera distance that shows an object about 80 pixels wide on a laptop
-const GLIDE = { far: 1.2, near: 0.6 }; // seconds a thrown Earth keeps going, whole and close up
+const GLIDE = { far: 0.9, near: 0.45 }; // seconds a thrown Earth keeps going, whole and close up
 const LIFT = 0.002; // keeps paths and plumb lines just clear of the ground
 
 const V = (lon: number, lat: number, r = 1) => new THREE.Vector3(...vec(lon, lat)).multiplyScalar(r);
@@ -97,6 +98,14 @@ export class Globe {
         p.push(...V(a[0], a[1]), ...V(b[0], b[1]));
       }
     this.scene.add(this.lines(p, kind === "coast" ? 1 : 0.42));
+  }
+
+  /** Faint contours, like a topographic map: heights on land and depths at sea. */
+  buildRelief(relief: Relief) {
+    for (const [lines, opacity] of [[relief.land, 0.2], [relief.sea, 0.16]] as const) {
+      const p = lines.flatMap((line) => points(line).flatMap((b, i, all) => (i ? [...V(...all[i - 1], 0.9995), ...V(...b, 0.9995)] : [])));
+      this.scene.add(this.lines(p, opacity));
+    }
   }
 
   private lines(p: number[], opacity: number) {

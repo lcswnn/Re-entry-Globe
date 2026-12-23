@@ -26,11 +26,14 @@ test("let go while moving, and it carries on at the speed of the finger", () => 
   expect(dx).toBeLessThan(10.5);
   expect(dy / dx).toBeCloseTo(-0.5);
 });
-test("it slows down smoothly and stops", () => {
+test("it slows down smoothly and stops, without creeping along at the end", () => {
   const { steps, seconds } = run(flick(1000));
   expect(steps.every((d, i) => i === 0 || d < steps[i - 1])).toBe(true);
   expect(seconds).toBeGreaterThan(2);
-  expect(seconds).toBeLessThan(8);
+  expect(seconds).toBeLessThan(3.5);
+  const slow = steps.filter((d) => d * 60 < 50).length / 60; // time spent under 50 px/s
+  expect(slow).toBeLessThan(0.8);
+  expect(steps.at(-1)! * 60).toBeLessThan(5); // no jolt
 });
 test("a harder flick spins further", () => {
   expect(run(flick(1600)).x).toBeGreaterThan(run(flick(800)).x * 1.8);

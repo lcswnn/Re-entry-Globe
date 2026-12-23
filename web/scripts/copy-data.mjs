@@ -1,3 +1,4 @@
-// The airspace map lives in ../data, shared with the predictor. The site serves a copy.
+// The maps live in ../data, where the airspaces are shared with the predictor. The site serves copies.
 import { copyFileSync } from "node:fs";
-copyFileSync(new URL("../../data/airspaces.geojson", import.meta.url), new URL("../public/airspaces.geojson", import.meta.url));
+for (const file of ["airspaces.geojson", "relief.json"])
+  copyFileSync(new URL(`../../data/${file}`, import.meta.url), new URL(`../public/${file}`, import.meta.url));
