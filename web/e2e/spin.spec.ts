@@ -6,11 +6,16 @@ const spots = (page: Page) => page.evaluate(() => [...document.querySelectorAll<
   const m = new DOMMatrix(el.style.transform);
   return [m.e, m.f];
 }));
+/** Waits until the screen has been drawn again this many times: a busy test machine may manage only one a second. */
+const drawn = (page: Page, times: number) => page.evaluate(async (n) => {
+  for (let i = 0; i < n; i++) await new Promise(requestAnimationFrame);
+}, times);
 /** The most any name moves in a moment with nobody touching the Earth, in pixels. */
 async function drift(page: Page, ms = 400) {
-  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))); // the last drag is drawn
+  await drawn(page, 2); // the last drag is drawn
   const a = await spots(page);
   await page.waitForTimeout(ms);
+  await drawn(page, 2);
   const b = await spots(page);
   return Math.max(...a.map(([x, y], i) => Math.hypot(b[i][0] - x, b[i][1] - y)));
 }
@@ -34,7 +39,7 @@ test("a flick spins the Earth, and it slows to a stop", async ({ page }) => {
   await settled(page);
   await flick(page);
   expect(await drift(page)).toBeGreaterThan(30);
-  await expect.poll(() => drift(page), { timeout: 12_000 }).toBeLessThan(3);
+  await expect.poll(() => drift(page), { timeout: 40_000 }).toBeLessThan(3);
 });
 test("holding the Earth still before letting go leaves it there", async ({ page }) => {
   await enter(page);
@@ -44,7 +49,7 @@ test("holding the Earth still before letting go leaves it there", async ({ page 
 });
 test("the Earth keeps up with a drag made while the screen is still turning on", async ({ page }) => {
   await enter(page);
-  await page.waitForTimeout(600); // the picture has opened around the middle
+  await page.waitForFunction(() => [600, 800].every((x) => document.elementFromPoint(x, 460)?.id === "globe")); // the picture has opened that far
   await flick(page, 250, 460);
   expect(await drift(page)).toBeLessThan(3);
 });
@@ -67,9 +72,10 @@ test.describe("close up, in the demo, where nothing else moves", () => {
     await expect(async () => {
       const before = last;
       await page.waitForTimeout(250);
+      await drawn(page, 2);
       last = await view(page);
       expect(last.equals(before)).toBe(true);
-    }).toPass({ timeout: 15_000 });
+    }).toPass({ timeout: 30_000 });
     return last;
   }
   const play = (page: Page) => page.getByRole("button", { name: "Play Demo" }).click();
@@ -85,6 +91,7 @@ test.describe("close up, in the demo, where nothing else moves", () => {
     await flick(page, 0, 500);
     const a = await view(page);
     await page.waitForTimeout(250);
+    await drawn(page, 2);
     expect((await view(page)).equals(a)).toBe(false);
     await rest(page);
   });
