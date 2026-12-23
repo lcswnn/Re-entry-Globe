@@ -88,21 +88,21 @@ function breaker() {
   tone({ from: vary(118), to: 43, len: 0.16, peak: 1.2, at: 0.016 });
 }
 
-interface Steps { each: number; peak: number; at?: number; tail?: number }
-/** The terminal's digital voice: one soft square tone stepping through pitches. */
-function steps(pitches: number[], { each, peak, at = 0, tail = 0.02 }: Steps) {
+interface Steps { each: number; peak: number; at?: number; attack?: number; tail?: number; type?: OscillatorType }
+/** The terminal's digital voice: one soft tone stepping through pitches. */
+function steps(pitches: number[], { each, peak, at = 0, attack = 0.002, tail = 0.02, type = "square" }: Steps) {
   if (!on || !ctx) return;
   const t = ctx.currentTime + at;
   const end = t + each * pitches.length;
   const o = ctx.createOscillator();
   const soft = ctx.createBiquadFilter();
   const g = ctx.createGain();
-  o.type = "square";
+  o.type = type;
   pitches.forEach((pitch, i) => o.frequency.setValueAtTime(pitch, t + i * each));
   soft.type = "lowpass";
   soft.frequency.value = 1500;
   g.gain.setValueAtTime(0, t);
-  g.gain.linearRampToValueAtTime(peak, t + 0.002);
+  g.gain.linearRampToValueAtTime(peak, t + attack);
   g.gain.setValueAtTime(peak, end - 0.002);
   g.gain.exponentialRampToValueAtTime(0.0005, end + tail);
   o.connect(soft).connect(g).connect(master);
@@ -110,9 +110,19 @@ function steps(pitches: number[], { each, peak, at = 0, tail = 0.02 }: Steps) {
   o.stop(end + tail + 0.01);
 }
 
-/** A button: two low pitches, falling. */
-export const press = (heavy = false) =>
-  heavy ? steps([165, 110], { each: 0.022, peak: 0.6 }) : steps([330, 220], { each: 0.014, peak: 0.55 });
+// The pitches a small button can start on, and how far it then falls. All from one scale, so any two sound right together.
+const KEYS = [262, 294, 330, 392, 440];
+const FALLS = [2 / 3, 3 / 4, 4 / 5];
+let lastKey = -1;
+
+/** A button: two low pitches, falling. Never on the same pitch twice in a row, and never quite as long or loud. */
+export function press(heavy = false) {
+  // Any key but the last one.
+  lastKey = (lastKey + 1 + Math.floor(Math.random() * (KEYS.length - 1))) % KEYS.length;
+  const from = heavy ? KEYS[lastKey] / 2 : KEYS[lastKey];
+  const fall = FALLS[Math.floor(Math.random() * FALLS.length)];
+  steps([from, from * fall], { each: vary(heavy ? 0.022 : 0.014, 0.15), peak: vary(heavy ? 0.6 : 0.55, 0.12) });
+}
 
 /** Gives every button on the page its sound, by mouse, touch or keyboard. */
 export function wireButtons(): () => void {
@@ -136,10 +146,18 @@ export function wireButtons(): () => void {
   return () => stop.abort();
 }
 
-/** One notch of the time dial. */
-export const tick = () => steps([440], { each: 0.008, peak: 0.7, tail: 0.015 });
+const TICK_GAP = 0.07; // seconds
+let lastTick = -1;
+/** One notch of the time dial, higher the further along it is (0 to 1). Dragged fast, it ticks no faster than it can be heard, and softer. */
+export function tick(along: number) {
+  if (!on || !ctx) return;
+  const gap = ctx.currentTime - lastTick;
+  if (gap < TICK_GAP) return;
+  lastTick = ctx.currentTime;
+  steps([220 * 2 ** along], { each: 0.01, peak: gap < 0.15 ? 0.13 : 0.24, attack: 0.005, tail: 0.03, type: "triangle" });
+}
 /** One stroke of the teletype, on one of three pitches so that it patters like data. */
-export const type = () => steps([[260, 310, 390][Math.floor(Math.random() * 3)]], { each: 0.007, peak: 0.45, tail: 0.015 });
+export const type = () => steps([[260, 310, 390][Math.floor(Math.random() * 3)]], { each: 0.007, peak: 0.2, tail: 0.015 });
 /** The camera swinging round to a new target: the tone climbs in steps, settles, and locks on. */
 export const swing = () => {
   steps([110, 131, 147, 165, 196, 220, 262, 294, 262, 247, 220], { each: 0.05, peak: 0.05, at: 0.1, tail: 0.04 });

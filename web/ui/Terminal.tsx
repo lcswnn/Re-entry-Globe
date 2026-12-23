@@ -351,7 +351,7 @@ export function Terminal() {
   const onDial = (v: number) => {
     if (!selected) return showHint();
     setDial(v);
-    if (Math.abs(v - lastTick.current) > 14) { lastTick.current = v; snd.tick(); }
+    if (Math.abs(v - lastTick.current) > 14) { lastTick.current = v; snd.tick(v / DIAL_MAX); }
   };
 
   const openDetail = (d: "calculation" | "how") => {

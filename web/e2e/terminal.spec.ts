@@ -60,6 +60,56 @@ test("buttons sound once per press, and are silent with sound off", async ({ pag
   expect(await added(async () => { await page.mouse.down(); await page.mouse.up(); await page.keyboard.press("Enter"); })).toBe(0);
 });
 
+test("pressing a button again and again never repeats the same sound", async ({ page }) => {
+  await page.addInitScript(() => {
+    const heard: number[] = [];
+    Object.assign(window, { heard });
+    const real = OscillatorNode.prototype.start;
+    const set = AudioParam.prototype.setValueAtTime;
+    let first: number | null = null; // the first pitch set since the last sound started
+    AudioParam.prototype.setValueAtTime = function (value, when) { if (value > 60) first ??= value; return set.call(this, value, when); };
+    OscillatorNode.prototype.start = function (when) { heard.push(first ?? 0); first = null; real.call(this, when); };
+  });
+  await serve(page);
+  await page.goto("/");
+  await page.getByRole("button", { name: "POWER ON" }).click();
+  const button = page.getByRole("button", { name: /^Old screen/ });
+  await button.focus();
+  const heard = () => page.evaluate(() => (window as unknown as { heard: number[] }).heard);
+  const before = (await heard()).length;
+  for (let i = 0; i < 12; i++) await page.keyboard.press("Enter");
+  const pitches = (await heard()).slice(before);
+  expect(pitches).toHaveLength(12);
+  for (let i = 1; i < 12; i++) expect(pitches[i]).not.toBe(pitches[i - 1]);
+  expect(new Set(pitches).size).toBeGreaterThan(3);
+});
+
+test("dragging the time dial fast does not pile up ticks", async ({ page }) => {
+  await page.addInitScript(() => {
+    const real = OscillatorNode.prototype.start;
+    Object.assign(window, { sounds: 0 });
+    OscillatorNode.prototype.start = function (when) { (window as unknown as { sounds: number }).sounds++; real.call(this, when); };
+  });
+  await serve(page);
+  await page.goto("/");
+  await page.getByRole("button", { name: "POWER ON" }).click();
+  await pick(page, "SL-3 R/B");
+  const { ticks, ms } = await page.evaluate(async () => {
+    const w = window as unknown as { sounds: number };
+    const dial = document.querySelector<HTMLInputElement>("#dial")!;
+    const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+    const before = w.sounds, start = performance.now();
+    for (let i = 1; i <= 50; i++) {
+      set.call(dial, String(i * 20));
+      dial.dispatchEvent(new Event("input", { bubbles: true }));
+      await new Promise((r) => setTimeout(r, 5));
+    }
+    return { ticks: w.sounds - before, ms: performance.now() - start };
+  });
+  expect(ticks).toBeGreaterThan(0);
+  expect(ticks).toBeLessThanOrEqual(Math.ceil(ms / 70) + 1);
+});
+
 test("a link opens its object directly, with sound off", async ({ page }) => {
   await serve(page);
   await page.goto("/#5118");
