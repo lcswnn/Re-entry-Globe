@@ -15,10 +15,17 @@ for (const call of ["OPEN", "CLOSE"]) {
     await expect(said("You said").getByRole("img", { name: call })).toBeVisible();
     await expect(said("Spain and France").getByRole("img", { name: "CLOSE" })).toBeVisible();
     await expect(said("The model").getByRole("img", { name: "1.5%" })).toBeVisible();
-    await expect(said("The model")).toContainText("Spain 1.5%, France 0.3%. Its full OPEN or CLOSE call arrives when flight data is added.");
-    await expect(said("The model")).toContainText("Educational estimate. Not aviation advice.");
+    await expect(demo(page)).toContainText("Spain 1.5%, France 0.3%. Its full OPEN or CLOSE call arrives when flight data is added.");
+    await expect(demo(page)).toContainText("Educational estimate. Not aviation advice.");
+    await expect(demo(page)).toContainText("Why only 1.5%? The stage would cross Spain in about two minutes, and it could have fallen at any time over seven hours.");
+    await expect(demo(page)).toContainText("closed because the harm could have been severe, not because a hit was likely.");
     await expect(demo(page).locator(".tele")).toContainText("10:01 UTC", { timeout: 15_000 });
-    await demo(page).getByRole("button", { name: "Finish" }).click();
+    const finish = demo(page).getByRole("button", { name: "Finish" });
+    for (const height of [900, 680]) {
+      await page.setViewportSize({ width: 1440, height });
+      await expect(finish).toBeInViewport({ ratio: 1 });
+    }
+    await finish.click();
     await expect(demo(page)).toBeHidden();
   });
 }

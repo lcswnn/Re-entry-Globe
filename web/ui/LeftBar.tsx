@@ -1,3 +1,4 @@
+import { airspaceName } from "@/lib/places";
 import type { Item } from "@/lib/types";
 import { ADVICE, LEVEL_WORDS, ago, chancesNow, levelOf, stage, timing } from "@/lib/view";
 import { LevelMark } from "./pixels";
@@ -19,7 +20,7 @@ function Row({ item, now, selected, onPick }: { item: Item; now: Date; selected:
         <span>
           <b>{item.name}</b>
           {timing(item, now)}
-          {s === "located" && <><br />{top ? `${LEVEL_WORDS[levelOf(top.p)]} over ${top.name}` : "Outside every airspace"}</>}
+          {s === "located" && <><br />{top ? `${LEVEL_WORDS[levelOf(top.p)]} over ${airspaceName(top)}` : "Outside every airspace"}</>}
           {s === "too_early" && <><br />Too early to say where</>}
         </span>
       </button>

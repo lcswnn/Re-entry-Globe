@@ -1,4 +1,5 @@
 // What the right bar shows in place of its tools.
+import { airspaceName } from "@/lib/places";
 import { BACKTEST } from "@/lib/results";
 import type { Item } from "@/lib/types";
 import { ADVICE, LEVEL_WORDS, RUNS, chancesNow, levelOf, oneDecimalPct } from "@/lib/view";
@@ -16,7 +17,7 @@ export function Calculation({ item, now }: { item: Item; now: Date }) {
       <table>
         <tbody>
           {chances.slice(0, LISTED).map((c) => (
-            <tr key={c.id}><td>{c.name}</td><td>{oneDecimalPct(c.p)}{levelOf(c.p) === 1 ? ", watch" : ""}</td></tr>
+            <tr key={c.id}><td>{airspaceName(c)}</td><td>{oneDecimalPct(c.p)}{levelOf(c.p) === 1 ? ", watch" : ""}</td></tr>
           ))}
           {rest > 0 && <tr><td>{chances.length - LISTED} other airspaces</td><td>{oneDecimalPct(rest)}</td></tr>}
           {none >= 0.001 && <tr><td>Outside every airspace</td><td>{oneDecimalPct(none)}</td></tr>}

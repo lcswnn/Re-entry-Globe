@@ -1,5 +1,6 @@
 import type { Ref } from "react";
 import { heightAt, speedAt } from "@/globe/orbit";
+import { HUGE, earthShare } from "@/lib/places";
 import type { Item } from "@/lib/types";
 import { ADVICE, LEVEL_WORDS, ago, chancesNow, levelOf, oneDecimalPct, ownerName, place, span, stage, timing, utc } from "@/lib/view";
 import { PixelText } from "./pixels";
@@ -20,6 +21,7 @@ export function ObjectCard({ item, now, ground, canFly, ref, onClose, onCalculat
   const { fall } = item;
   const s = stage(item, now);
   const top = s === "located" ? chancesNow(fall!, now)[0] : undefined;
+  const huge = top && HUGE[top.id];
   const stats: [string, string][] = [];
   if (fall && s === "passed") stats.push(["Window ends", utc(fall.highAt)]);
   if (fall && (s === "located" || s === "too_early")) stats.push(["Estimated re-entry", utc(fall.nominalAt)], ["Margin", `± ${span(fall.marginH)}`]);
@@ -44,7 +46,7 @@ export function ObjectCard({ item, now, ground, canFly, ref, onClose, onCalculat
       {top && (
         <div className="call">
           <PixelText text={oneDecimalPct(top.p)} level={levelOf(top.p)} />
-          <p><b>{LEVEL_WORDS[levelOf(top.p)]}.</b> Chance it falls over {top.name}, the likeliest airspace.</p>
+          <p><b>{LEVEL_WORDS[levelOf(top.p)]}.</b> Chance it falls over {top.name}, the likeliest airspace.{huge && ` It covers ${huge.area} million km² of ${huge.where}, about ${earthShare(huge.area)}% of the Earth's surface.`}</p>
         </div>
       )}
       {s === "located" && (

@@ -227,3 +227,13 @@ test("reduced motion is respected from the start", async ({ browser }) => {
   await expect(page.getByRole("button", { name: "Reduce motion: on" })).toBeVisible();
   await page.close();
 });
+
+test("a huge ocean airspace named after a city says where it is", async ({ page }) => {
+  await enter(page);
+  await expect(page.getByRole("list")).toContainText("San Francisco Oceanic (the North Pacific Ocean)");
+  await pick(page, "SL-3 R/B");
+  await expect(card(page)).toContainText("It covers 47 million km² of the North Pacific Ocean, about 9% of the Earth's surface.");
+  await page.getByRole("button", { name: "Show the calculation" }).click();
+  await expect(page.locator("#right").getByRole("row", { name: /San Francisco/ })).toContainText("the North Pacific Ocean");
+  await expect(page.locator("#right").getByRole("row", { name: /Madrid/ })).toHaveText("Madrid0.4%");
+});

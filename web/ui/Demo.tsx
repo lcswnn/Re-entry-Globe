@@ -30,16 +30,8 @@ function Teletype({ text, still }: { text: string; still: boolean }) {
   );
 }
 
-function Model() {
-  const { spain, france } = HINDCAST;
-  const top = Math.max(spain, france);
-  return (
-    <>
-      <PixelText text={oneDecimalPct(top)} level={levelOf(top)} />
-      <p>Run on the last orbit published before 08:00 UTC that day, when the stage was still up. Chance it falls there: Spain {oneDecimalPct(spain)}, France {oneDecimalPct(france)}. Its full OPEN or CLOSE call arrives when flight data is added. {ADVICE}</p>
-    </>
-  );
-}
+const { spain, france } = HINDCAST;
+const top = Math.max(spain, france);
 
 interface Props { step: number; call: Call | null; still: boolean; onStep: (step: number) => void; onCall: (call: Call) => void; onExit: () => void }
 
@@ -55,10 +47,14 @@ export function Demo({ step, call, still, onStep, onCall, onExit }: Props) {
         <div className="verdicts">
           <div><p>You said</p><PixelText text={call} level={call === "CLOSE" ? 2 : 0} /></div>
           <div><p>Spain and France</p><PixelText text="CLOSE" level={2} /></div>
-          <div><p>The model</p><Model /></div>
+          <div><p>The model</p><PixelText text={oneDecimalPct(top)} level={levelOf(top)} /></div>
+          <p>Run on the last orbit published before 08:00 UTC that day, when the stage was still up. Chance it falls there: Spain {oneDecimalPct(spain)}, France {oneDecimalPct(france)}. Its full OPEN or CLOSE call arrives when flight data is added. {ADVICE}</p>
         </div>
       )}
       <Teletype key={step} text={s.text} still={still} />
+      {s.kind === "reveal" && (
+        <p className="why"><b>Why only {oneDecimalPct(top)}?</b> The stage would cross Spain in about two minutes, and it could have fallen at any time over seven hours. Spain and France closed because the harm could have been severe, not because a hit was likely.</p>
+      )}
       {s.sources.length > 0 && (
         <p className="src">
           Source: {s.sources.map(({ label, url }, i) => <span key={url}>{i > 0 && ", "}<a href={url} target="_blank" rel="noopener">{label}</a></span>)}. Path drawn from the stage&rsquo;s real orbit (Space-Track.org).
