@@ -192,6 +192,11 @@ export function Terminal() {
 
   const running = phase !== "loading";
 
+  // A phone's own bars match the screen: black until it is on, then blue.
+  useEffect(() => {
+    if (phase === "ready") document.querySelector('meta[name="theme-color"]')?.setAttribute("content", "#1337a5");
+  }, [phase]);
+
   // POWER ON: the screen warms up and its parts come in one at a time.
   const enter = (withSound: boolean) => {
     changeSound(withSound);

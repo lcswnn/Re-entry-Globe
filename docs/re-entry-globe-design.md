@@ -45,9 +45,9 @@ The audience is curious people, space and aviation fans, students and journalist
 
 ### Arriving
 
-1. A blue screen with light grain shows "Loading..." above the oval loading bar. About 12 sections fill silently as real parts of the site load.
-2. A flat POWER ON button appears, with a small "enter without sound" option beneath it.
-3. The terminal opens on the globe with live tracked objects around it.
+1. A black screen, like a tube that is off, with the old screen's lines and grain, shows "Loading..." above the oval loading bar. About 12 sections fill silently as real parts of the site load.
+2. Still on black, a flat POWER ON button appears, with a small "enter without sound" option beneath it.
+3. The screen turns on: a line of light opens into the blue terminal, on the globe with live tracked objects around it.
 
 Links straight to an object or to the demo skip the POWER ON step and open with sound off, because browsers generally block audio until the visitor interacts.
 

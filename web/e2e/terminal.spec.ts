@@ -11,6 +11,21 @@ test("loading fills 12 sections, then offers POWER ON", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Sound: on" })).toBeVisible();
 });
 
+test("the screen is black until POWER ON, then blue", async ({ page }) => {
+  await serve(page);
+  await page.goto("/");
+  const colour = () => page.evaluate(() => [
+    getComputedStyle(document.querySelector("#boot")!).visibility === "visible" ? getComputedStyle(document.querySelector("#boot")!).backgroundColor : getComputedStyle(document.body).backgroundColor,
+    document.querySelector('meta[name="theme-color"]')!.getAttribute("content"),
+  ]);
+  expect(await colour()).toEqual(["rgb(0, 0, 0)", "#000000"]);
+  const power = page.getByRole("button", { name: "POWER ON" });
+  await expect(power).toHaveCSS("color", "rgb(0, 0, 0)");
+  expect((await colour())[0]).toBe("rgb(0, 0, 0)");
+  await power.click();
+  await expect.poll(colour).toEqual(["rgb(19, 55, 165)", "#1337a5"]);
+});
+
 test("entering without sound leaves sound off", async ({ page }) => {
   await enter(page);
   await expect(page.getByRole("button", { name: "Sound: off" })).toBeVisible();
