@@ -1,4 +1,4 @@
-// The terminal's sounds: data blips for buttons, relays, a servo and a small bell. All made on the fly, so there are no audio files.
+// The terminal's sounds: soft digital steps for the controls, relays and a chime for POWER ON. All made on the fly, so there are no audio files.
 let ctx: BaseAudioContext | undefined;
 let master: AudioNode;
 let on = false;
@@ -88,13 +88,11 @@ function breaker() {
   tone({ from: vary(118), to: 43, len: 0.16, peak: 1.2, at: 0.016 });
 }
 
-/** A button: a few pitches run together too fast to hear apart, like an old computer reading a line of data. */
-export function press(heavy = false) {
+interface Steps { each: number; peak: number; at?: number; tail?: number }
+/** The terminal's digital voice: one soft square tone stepping through pitches. */
+function steps(pitches: number[], { each, peak, at = 0, tail = 0.02 }: Steps) {
   if (!on || !ctx) return;
-  const each = heavy ? 0.02 : 0.014;
-  const loud = heavy ? 0.36 : 0.5;
-  const pitches = heavy ? [390, 780, 520, 1040] : [780, 1560, 1040];
-  const t = ctx.currentTime;
+  const t = ctx.currentTime + at;
   const end = t + each * pitches.length;
   const o = ctx.createOscillator();
   const soft = ctx.createBiquadFilter();
@@ -102,15 +100,19 @@ export function press(heavy = false) {
   o.type = "square";
   pitches.forEach((pitch, i) => o.frequency.setValueAtTime(pitch, t + i * each));
   soft.type = "lowpass";
-  soft.frequency.value = 2600;
+  soft.frequency.value = 1500;
   g.gain.setValueAtTime(0, t);
-  g.gain.linearRampToValueAtTime(loud, t + 0.002);
-  g.gain.setValueAtTime(loud, end - 0.004);
-  g.gain.exponentialRampToValueAtTime(0.0005, end + 0.03);
+  g.gain.linearRampToValueAtTime(peak, t + 0.002);
+  g.gain.setValueAtTime(peak, end - 0.002);
+  g.gain.exponentialRampToValueAtTime(0.0005, end + tail);
   o.connect(soft).connect(g).connect(master);
   o.start(t);
-  o.stop(end + 0.04);
+  o.stop(end + tail + 0.01);
 }
+
+/** A button: two low pitches, falling. */
+export const press = (heavy = false) =>
+  heavy ? steps([165, 110], { each: 0.022, peak: 0.6 }) : steps([330, 220], { each: 0.014, peak: 0.55 });
 
 /** Gives every button on the page its sound, by mouse, touch or keyboard. */
 export function wireButtons(): () => void {
@@ -135,15 +137,13 @@ export function wireButtons(): () => void {
 }
 
 /** One notch of the time dial. */
-export const tick = () => { knock(2300, 7, 0.025, 0.6); tone({ from: 320, to: 200, len: 0.02, peak: 0.4 }); };
-/** One stroke of the teletype. */
-export const type = () => { knock(1500, 2, 0.02, 0.35); knock(520, 3, 0.03, 0.35, 0.003); };
-/** The camera swinging round to a new target: a servo runs up, runs down and latches. */
+export const tick = () => steps([440], { each: 0.008, peak: 0.7, tail: 0.015 });
+/** One stroke of the teletype, on one of three pitches so that it patters like data. */
+export const type = () => steps([[260, 310, 390][Math.floor(Math.random() * 3)]], { each: 0.007, peak: 0.45, tail: 0.015 });
+/** The camera swinging round to a new target: the tone climbs in steps, settles, and locks on. */
 export const swing = () => {
-  tone({ from: 70, to: 210, len: 0.3, attack: 0.1, peak: 0.16, at: 0.08, type: "sawtooth", muffle: 900 });
-  tone({ from: 205, to: 85, len: 0.4, attack: 0.14, peak: 0.14, at: 0.36, type: "sawtooth", muffle: 700 });
-  knock(1700, 6, 0.05, 0.14, 0.86);
-  tone({ from: 150, to: 80, len: 0.07, peak: 0.25, at: 0.86 });
+  steps([110, 131, 147, 165, 196, 220, 262, 294, 262, 247, 220], { each: 0.05, peak: 0.05, at: 0.1, tail: 0.04 });
+  steps([330, 440], { each: 0.05, peak: 0.13, at: 0.74, tail: 0.12 });
 };
 /** "Not like that": two short buzzes. */
 export const buzz = () => [0, 0.13].forEach((at) => tone({ from: 98, len: 0.06, attack: 0.015, peak: 0.35, at, type: "sawtooth", muffle: 900 }));
