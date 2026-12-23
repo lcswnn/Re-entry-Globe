@@ -52,6 +52,10 @@ class Skipped:
     reason: str
 
 
+class NotDue(Skipped):
+    """Nothing is wrong; the object is just not falling soon."""
+
+
 @dataclass(frozen=True)
 class PathPoint:
     hours: float
@@ -136,7 +140,7 @@ def simulate(orbit: Orbit, table: DensityTable, runs: int = 4000, seed: int = 1,
         return Skipped(reason)
     d = _descend(orbit, table, drag or _measured_drag(orbit, table))
     if d.seconds[-1] > LONGEST_DAYS * 86400:
-        return Skipped(f"not due within {LONGEST_DAYS} days")
+        return NotDue(f"not due within {LONGEST_DAYS} days")
     factor = np.exp(np.random.default_rng(seed).normal(0, sigma, runs))
     factor[0] = 1
     seconds = d.seconds[-1] / factor

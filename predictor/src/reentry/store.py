@@ -86,3 +86,7 @@ class Store:
 
     def mark_decayed(self, norad: int, day: date) -> None:
         self._db.execute("update objects set decayed_on = %s where norad = %s", (day, norad))
+
+    def last_run_started(self) -> datetime | None:
+        latest = self._db.execute("select max(started_at) from runs").fetchone()[0]
+        return latest and latest.astimezone(timezone.utc)
