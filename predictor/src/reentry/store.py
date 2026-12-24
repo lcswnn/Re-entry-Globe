@@ -13,6 +13,7 @@ from psycopg.types.json import Jsonb
 from .airspace import Chance, Moment
 from .decay import Falls, PathPoint, TrackPoint
 from .sources import CatalogEntry, Orbit, SpaceWeather
+from .spacetrack import FallReport
 
 MODEL = "physics-3"
 SUPABASE_CA = Path(__file__).parents[3] / "db" / "supabase-ca.crt"
@@ -121,6 +122,29 @@ class Store:
 
     def mark_decayed(self, norad: int, day: date) -> None:
         self._db.execute("update objects set decayed_on = %s where norad = %s", (day, norad))
+
+    def tracked_objects(self) -> set[int]:
+        """Objects that get predictions and are not yet known to the catalogue to have fallen."""
+        return {n for (n,) in self._db.execute(
+            "select norad from objects where decayed_on is null and kind in ('stage', 'satellite')")}
+
+    def save_falls(self, asked: set[int], reports: list[FallReport], now: datetime) -> None:
+        """Keep the fall reports about the objects asked about. One with no report now is taken to be up again."""
+        with self.together():
+            for r in reports:
+                self._db.execute(
+                    """insert into fall_reports (norad, sent_at, fell_at, window_min, lon, lat) values (%s, %s, %s, %s, %s, %s)
+                       on conflict (norad) do update set sent_at = excluded.sent_at, fell_at = excluded.fell_at,
+                         window_min = excluded.window_min, lon = excluded.lon, lat = excluded.lat""",
+                    (r.norad, r.sent, r.fell_at, r.window_min, r.lon, r.lat))
+                self._db.execute("update objects set reported_down_at = coalesce(reported_down_at, %s) where norad = %s",
+                                 (now, r.norad))
+            up = list(asked - {r.norad for r in reports})
+            self._db.execute("delete from fall_reports where norad = any(%s)", (up,))
+            self._db.execute("update objects set reported_down_at = null where norad = any(%s) and reported_down_at is not null", (up,))
+
+    def reported_down(self) -> set[int]:
+        return {n for (n,) in self._db.execute("select norad from fall_reports")}
 
     def last_run(self) -> tuple[datetime, str | None] | None:
         """When it started and how it ended. No ending means it broke off."""

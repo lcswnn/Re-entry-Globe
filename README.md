@@ -10,6 +10,7 @@ A 1950s-style mission control terminal that shows which rocket stages and large 
 |---|---|
 | `predictor/` | Python job. About every hour it reads public orbits, simulates each fall 4,000 times and saves the results |
 | `db/schema.sql` | The Postgres tables the two halves share. Saved predictions cannot be edited or deleted |
+| `db/show-falls.sql` | A switch, off until applied: lets the site show when and where Space-Track says each object fell |
 | `db/timer.sql` | The hourly timer in Supabase that starts the predictor on GitHub |
 | `web/` | Next.js site with a Three.js globe. It only reads the database |
 | `data/` | Airspace boundaries, and how they were made |
@@ -49,7 +50,7 @@ npm run build && npm run e2e
 
 1. Apply `db/schema.sql` to a hosted Postgres database; this project uses Supabase. It creates two roles, `predictor` (writes) and `web` (reads only), and shuts out everyone else, including Supabase's public web API roles. Give each role a login: `alter role web login password '...'`.
 2. Add the `predictor` address to GitHub as the Actions secret `DATABASE_URL`. On Supabase, use a shared pooler address, not the direct one, which needs IPv6. The user name is the role, a dot, then the project reference, such as `predictor.abcd1234`. Session mode (port 5432) suits the predictor and transaction mode (port 6543) suits the site.
-3. For the newest orbits each hour, also add `SPACETRACK_USER` and `SPACETRACK_PASSWORD` as Actions secrets. Without them the job uses CelesTrak alone.
+3. For the newest orbits each hour, also add `SPACETRACK_USER` and `SPACETRACK_PASSWORD` as Actions secrets. Without them the job uses CelesTrak alone, and learns of a fall only when the catalogue does, often days later.
 4. Start the job every hour from the database, since GitHub's own schedule often starts late or not at all:
    - On GitHub, make a [fine-grained token](https://github.com/settings/personal-access-tokens/new) for this repository only, with one permission: Actions, read and write.
    - Save it in Supabase Vault under the name `github_start_key`.
@@ -65,7 +66,7 @@ npm run build && npm run e2e
 ## Sources and licences
 
 - Orbits, catalogue and solar activity: [CelesTrak](https://celestrak.org)
-- Newest orbits, and past ones for the accuracy check: [Space-Track](https://www.space-track.org)
+- Newest orbits, reports of falls, and past orbits for the accuracy check: [Space-Track](https://www.space-track.org)
 - Atmosphere model: NRLMSIS 2.1, through [pymsis](https://github.com/SWxTREC/pymsis)
 - Airspace boundaries: adapted from the [VAT-Spy Data Project](https://github.com/vatsimnetwork/vatspy-data-project), CC BY-SA 4.0. Not an official source; see `data/README.md`
 - Country outlines: [Natural Earth](https://www.naturalearthdata.com), public domain

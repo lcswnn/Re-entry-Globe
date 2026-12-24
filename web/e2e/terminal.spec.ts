@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { card, enter, feedOf, iss, located, noSideways, passed, pick, serve, usual } from "./helpers";
+import { card, down, enter, feedOf, iss, located, noSideways, passed, pick, serve, usual } from "./helpers";
 
 test("loading fills 12 sections, then offers POWER ON", async ({ page }) => {
   await serve(page);
@@ -420,4 +420,32 @@ test("a huge ocean airspace named after a city says where it is", async ({ page 
   await page.getByRole("button", { name: "Show the calculation" }).click();
   await expect(page.locator("#right").getByRole("row", { name: /San Francisco/ })).toContainText("the North Pacific Ocean");
   await expect(page.locator("#right").getByRole("row", { name: /Madrid/ })).toHaveText("Madrid0.4%");
+});
+
+test("a reported fall whose details may not be shown says only that it fell", async ({ page }) => {
+  await enter(page, feedOf([down(false), iss()]));
+  await expect(page.getByRole("list")).toContainText("Reported to have fallen");
+  await expect(page.locator("#left")).toContainText("Nothing we track is predicted to fall in the next 30 days.");
+  await pick(page, "SL-3 R/B");
+  const c = card(page);
+  await expect(c).toContainText("Reported to have fallen");
+  for (const gone of ["%", "°", "Speed", "Designed to burn up", "guess"]) await expect(c).not.toContainText(gone);
+  await expect(page.locator("#labels .pulse")).toBeHidden();
+});
+
+test("a fall with its details shows where, when and how close the last guess was", async ({ page }) => {
+  await enter(page, feedOf([down(true), iss()]));
+  await expect(page.getByRole("list")).toContainText(/Fell \d+ \w+, \d\d:\d\d UTC/);
+  await pick(page, "SL-3 R/B");
+  const c = card(page);
+  for (const text of ["12.5° S, 9.5° W", "± 1 min", "Space-Track", "2 hours too late", "Yes", "60 min before it fell"]) await expect(c).toContainText(text);
+  for (const gone of ["%", "Speed", "See likely spot"]) await expect(c).not.toContainText(gone);
+  await expect(page.locator("#labels .pulse")).toHaveText("Fell here, ± 1 min");
+  await expect(page.locator("#labels .pulse")).toBeVisible();
+  await expect(page.getByRole("region", { name: "Time dial" })).toHaveCount(0);
+  // The label is beside the frame around the object, not across it.
+  await expect.poll(async () => {
+    const [label, frame] = await Promise.all(["#labels .pulse", "#leader rect"].map((q) => page.locator(q).boundingBox()));
+    return label!.x - (frame!.x + frame!.width);
+  }).toBeGreaterThan(0);
 });

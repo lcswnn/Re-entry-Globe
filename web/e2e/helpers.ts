@@ -16,7 +16,7 @@ export function located(over: Partial<Item> = {}): Item {
   const path = Array.from({ length: 241 }, (_, i) => row(now + 4 * HOUR + i * 60_000, Math.exp(-(((i - 120) / 60) ** 2))));
   const [lon, lat] = positionAt(o, new Date(lands));
   return {
-    norad: 5118, name: "SL-3 R/B", kind: "stage", owner: "CIS", launched: "1971-04-07", rcs: 6.3096, orbit: o,
+    norad: 5118, name: "SL-3 R/B", kind: "stage", owner: "CIS", launched: "1971-04-07", rcs: 6.3096, orbit: o, down: null,
     fall: {
       nominalAt: iso(lands), lowAt: iso(now + 4 * HOUR), highAt: iso(now + 8 * HOUR), marginH: 2, lon, lat, madeAt: iso(now - HOUR),
       chances: [{ id: "KZAK", name: "San Francisco Oceanic", p: 0.0953 }, { id: "NTTT", name: "Tahiti", p: 0.021 }, { id: "LECM", name: "Madrid", p: 0.004 }],
@@ -40,8 +40,18 @@ export function passed(): Item {
   const base = located();
   return { ...base, fall: { ...base.fall!, nominalAt: iso(now - HOUR), lowAt: iso(now - 2 * HOUR), highAt: iso(now + 2 * HOUR) } };
 }
-export const iss = (): Item => ({ norad: 25544, name: "ISS (ZARYA)", kind: "iss", owner: "ISS", launched: "1998-11-20", rcs: 399, fall: null, orbit: orbit({ meanMotion: 15.498, ndot: 0.0001, inc: 51.6 }) });
-export const starlink = (): Item => ({ norad: 44748, name: "STARLINK-1043", kind: "burns_up", owner: "US", launched: "2019-11-11", rcs: null, fall: null, orbit: orbit({ inc: 53 }) });
+/** Reported down 3 hours ago: with where and when it fell, or without if that may not be shown. */
+export function down(shown: boolean): Item {
+  const now = Date.now(), base = located();
+  if (!shown) return { ...base, fall: null, down: { report: null } };
+  const at = now - 7 * HOUR;
+  return {
+    ...base, down: { report: { at: iso(at), windowMin: 1, lon: -9.5, lat: -12.5 } },
+    fall: { ...base.fall!, madeAt: iso(at - HOUR), lowAt: iso(at - HOUR / 2), nominalAt: iso(at + 2 * HOUR), highAt: iso(at + 5 * HOUR), chances: [], track: [], path: [] },
+  };
+}
+export const iss = (): Item => ({ norad: 25544, name: "ISS (ZARYA)", kind: "iss", owner: "ISS", launched: "1998-11-20", rcs: 399, fall: null, down: null, orbit: orbit({ meanMotion: 15.498, ndot: 0.0001, inc: 51.6 }) });
+export const starlink = (): Item => ({ norad: 44748, name: "STARLINK-1043", kind: "burns_up", owner: "US", launched: "2019-11-11", rcs: null, fall: null, down: null, orbit: orbit({ inc: 53 }) });
 
 export const feedOf = (items: Item[], hoursOld = 1): Feed => ({ items, updatedAt: iso(Date.now() - hoursOld * HOUR), stale: hoursOld > 6, leftOut: 0 });
 export const usual = () => feedOf([located(), tooEarly(), iss(), starlink()]);

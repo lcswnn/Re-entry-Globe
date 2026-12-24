@@ -75,6 +75,20 @@ create table if not exists downloads (
   body      bytea                        -- gzip
 );
 
+-- reported_down_at: when a run first read Space-Track's report that the object has fallen. It gets no more predictions.
+alter table objects add column if not exists reported_down_at timestamptz;
+
+-- Space-Track's final word on each fall. The site may not read this until Space-Track agrees to it being shown;
+-- show-falls.sql is the switch.
+create table if not exists fall_reports (
+  norad       integer primary key,
+  sent_at     timestamptz not null,
+  fell_at     timestamptz not null,
+  window_min  double precision not null,  -- give or take, in minutes
+  lon         double precision not null,
+  lat         double precision not null
+);
+
 -- A saved prediction is never changed, not even by the database owner.
 create or replace function predictions_are_permanent() returns trigger language plpgsql as $$
 begin
@@ -102,6 +116,7 @@ grant insert on objects, runs, predictions, current_paths to predictor;
 grant update on objects, runs, current_paths to predictor;
 grant select, insert, delete on recent_orbits to predictor;
 grant select, insert, update on downloads to predictor;
+grant select, insert, update, delete on fall_reports to predictor;
 
 -- Hosts such as Supabase can expose tables in "public" on a public web API. Nobody but
 -- the two roles above gets in: other roles lose any grant, and would see no rows anyway.
@@ -110,7 +125,7 @@ declare
   t text;
   r text;
 begin
-  foreach t in array array['objects', 'runs', 'predictions', 'current_paths', 'recent_orbits', 'downloads'] loop
+  foreach t in array array['objects', 'runs', 'predictions', 'current_paths', 'recent_orbits', 'downloads', 'fall_reports'] loop
     execute format('revoke all on %I from public', t);
     for r in select rolname from pg_roles where rolname in ('anon', 'authenticated', 'service_role') loop
       execute format('revoke all on %I from %I', t, r);

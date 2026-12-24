@@ -13,7 +13,7 @@ interface Options extends Partial<Omit<Item, "fall">> { inHours?: number; highIn
 
 export function item({ inHours = 6, marginH = 4, highInHours = inHours + marginH, fall, ...rest }: Options = {}): Item {
   return {
-    norad: 5118, name: "SL-3 R/B", kind: "stage", owner: "CIS", launched: "1971-04-07", rcs: 6.3096, orbit: SL3,
+    down: null, norad: 5118, name: "SL-3 R/B", kind: "stage", owner: "CIS", launched: "1971-04-07", rcs: 6.3096, orbit: SL3,
     ...rest,
     fall: {
       nominalAt: hours(inHours), lowAt: hours(highInHours - 2 * marginH), highAt: hours(highInHours), marginH,
@@ -23,12 +23,12 @@ export function item({ inHours = 6, marginH = 4, highInHours = inHours + marginH
 }
 
 export const iss: Item = {
-  norad: 25544, name: "ISS (ZARYA)", kind: "iss", owner: "ISS", launched: "1998-11-20", rcs: 399, fall: null,
+  norad: 25544, name: "ISS (ZARYA)", kind: "iss", owner: "ISS", launched: "1998-11-20", rcs: 399, fall: null, down: null,
   orbit: { epoch: "2026-12-23T12:00:00Z", meanMotion: 15.498, ndot: 0.0001, ecc: 0.0005, inc: 51.63, raan: 100, argp: 50, meanAnom: 310 },
 };
 
 export const starlink: Item = {
-  norad: 44748, name: "STARLINK-1043", kind: "burns_up", owner: "US", launched: "2019-11-11", rcs: null, fall: null,
+  norad: 44748, name: "STARLINK-1043", kind: "burns_up", owner: "US", launched: "2019-11-11", rcs: null, fall: null, down: null,
   orbit: { epoch: "2026-12-23T12:00:00Z", meanMotion: 16.1, ndot: 0.004, ecc: 0.0003, inc: 53.03, raan: 20, argp: 90, meanAnom: 200 },
 };
 

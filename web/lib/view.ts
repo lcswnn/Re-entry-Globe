@@ -1,6 +1,6 @@
 // The wording rules: how predictions are put into words and levels.
 import { chanceFromSize } from "./places";
-import type { Chance, Fall, Item, Level } from "./types";
+import type { Chance, Fall, FallReport, Item, Level } from "./types";
 
 export const WATCH = 0.01;
 export const ACT = 0.05;
@@ -22,9 +22,10 @@ export const levelOver = ({ id, p }: Pick<Chance, "id" | "p">): Level =>
 export const headline = (chances: Chance[]): Chance | undefined =>
   chances.toSorted((a, b) => levelOver(b) - levelOver(a) || b.p - a.p)[0];
 
-export type Stage = "no_prediction" | "too_early" | "located" | "passed" | "overdue";
+export type Stage = "no_prediction" | "too_early" | "located" | "passed" | "overdue" | "fallen";
 
-export function stage({ fall }: Item, now: Date): Stage {
+export function stage({ fall, down }: Item, now: Date): Stage {
+  if (down) return "fallen";
   if (!fall) return "no_prediction";
   if (now.getTime() > Date.parse(fall.highAt)) return "overdue";
   if (fall.marginH > PLACEABLE_MARGIN_H) return "too_early";
@@ -52,12 +53,22 @@ export function span(h: number): string {
 /** When it falls, and the margin if there is one. */
 export function countdown(item: Item, now: Date): [when: string, margin?: string] {
   if (item.kind === "iss") return ["Not falling"];
+  if (item.down) return [item.down.report ? `Fell ${utc(item.down.report.at)}` : "Reported to have fallen"];
   if (!item.fall) return ["Designed to burn up"];
   if (stage(item, now) === "overdue") return ["Expected to have fallen. Waiting for confirmation."];
   const left = (Date.parse(item.fall.nominalAt) - now.getTime()) / HOUR;
   return [left > 0 ? `In ${span(left)}` : "Could be falling now", `± ${span(item.fall.marginH)}`];
 }
 export const timing = (item: Item, now: Date) => countdown(item, now).join(", ");
+
+/** How far off a prediction was, and whether its window held the true time. */
+export function verdict(fall: Fall, { at }: FallReport): { missedBy: string; held: boolean } {
+  const fell = Date.parse(at), late = (Date.parse(fall.nominalAt) - fell) / HOUR;
+  return {
+    missedBy: Math.abs(late) * 60 < 1 ? "Under a minute" : `${span(Math.abs(late))} too ${late > 0 ? "late" : "early"}`,
+    held: Date.parse(fall.lowAt) <= fell && fell <= Date.parse(fall.highAt),
+  };
+}
 
 /** Rounded down, so a figure never reads as a higher level than it is. */
 export function oneDecimalPct(p: number): string {

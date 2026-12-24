@@ -2,7 +2,7 @@ import type { ReactNode, Ref } from "react";
 import { heightAt, speedAt } from "@/globe/orbit";
 import { HUGE, earthShare } from "@/lib/places";
 import type { Item } from "@/lib/types";
-import { ACT, ADVICE, LEVEL_WORDS, ago, chancesNow, headline, levelOver, oneDecimalPct, ownerName, place, span, stage, timing, utc } from "@/lib/view";
+import { ACT, ADVICE, LEVEL_WORDS, ago, chancesNow, headline, levelOver, oneDecimalPct, ownerName, place, span, stage, timing, utc, verdict } from "@/lib/view";
 import { PixelText } from "./pixels";
 
 const WHAT: Record<Item["kind"], string> = {
@@ -20,6 +20,7 @@ interface Props {
 
 export function ObjectCard({ item, now, ground, canFly, ref, hidden, timeDial, onClose, onCalculation, onView }: Props) {
   const { fall } = item;
+  const report = item.down?.report;
   const s = stage(item, now);
   const chances = s === "located" ? chancesNow(fall!, now) : [];
   const top = headline(chances);
@@ -33,7 +34,11 @@ export function ObjectCard({ item, now, ground, canFly, ref, hidden, timeDial, o
   if (fall && s === "passed") stats.push(["Window ends", utc(fall.highAt)]);
   if (fall && (s === "located" || s === "too_early")) stats.push(["Estimated re-entry", utc(fall.nominalAt)], ["Margin", `± ${span(fall.marginH)}`]);
   if (s === "located") stats.push(["Most likely spot", place(fall!.lon, fall!.lat)]);
-  if (s !== "overdue") {
+  if (report && fall) {
+    const { missedBy, held } = verdict(fall, report);
+    stats.push(["Our last guess", utc(fall.nominalAt)], ["Missed by", missedBy], ["Inside our window", held ? "Yes" : "No"]);
+  }
+  if (s !== "overdue" && s !== "fallen") {
     stats.push(["Speed", `about ${speedAt(item.orbit, now).toFixed(1)} km/s`], ["Height", `about ${Math.round(heightAt(item.orbit, now) / 5) * 5} km`]);
   }
   stats.push(
@@ -49,6 +54,8 @@ export function ObjectCard({ item, now, ground, canFly, ref, hidden, timeDial, o
       <p className="what">{WHAT[item.kind]}</p>
       {s === "too_early" && <p className="state"><b>Too early to say where.</b> The margin is still over 12 hours, which is many laps of the Earth.</p>}
       {s === "passed" && <p className="state"><b>Could be falling now.</b> The likeliest moment has passed, with no fall reported yet. The next update will work out a new time and place.</p>}
+      {report && <p className="state"><b>{timing(item, now)}</b>, ± {span(report.windowMin / 60)}, near {place(report.lon, report.lat)}, says Space-Track. Surviving pieces can land hundreds of kilometres further along its path.</p>}
+      {item.down && !report && <p className="state"><b>{timing(item, now)}.</b> It gets no more predictions.</p>}
       {(s === "overdue" || item.kind === "iss") && <p className="state"><b>{timing(item, now)}</b></p>}
       {top && (
         <div className="call">
@@ -65,7 +72,8 @@ export function ObjectCard({ item, now, ground, canFly, ref, hidden, timeDial, o
         </div>
       )}
       <dl>{stats.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
-      {fall && <p className="note">Predicted {ago(fall.madeAt, now)}.{fall.outdated && " The newest orbit could not be used, so this may be out of date."} {ADVICE}</p>}
+      {report && fall && <p className="note">Our last guess was made {span((Date.parse(report.at) - Date.parse(fall.madeAt)) / 3600_000)} before it fell. {ADVICE}</p>}
+      {fall && !report && <p className="note">Predicted {ago(fall.madeAt, now)}.{fall.outdated && " The newest orbit could not be used, so this may be out of date."} {ADVICE}</p>}
     </article>
   );
 }

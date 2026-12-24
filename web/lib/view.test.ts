@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { NOW as now, item, iss, starlink } from "@/test/items";
-import { ago, chancesNow, headline, levelOf, levelOver, oneDecimalPct, ownerName, place, span, stage, timing } from "./view";
+import { ago, chancesNow, headline, levelOf, levelOver, oneDecimalPct, ownerName, place, span, stage, timing, verdict } from "./view";
 
 test("levels", () => {
   expect([0.0099, 0.01, 0.0499, 0.05].map(levelOf)).toEqual([0, 1, 1, 2]);
@@ -78,4 +78,20 @@ test("falls whose time has passed no longer count", () => {
 test("without times, the saved chances are used as they are", () => {
   const { fall } = item({ fall: { chances: [{ id: "A", name: "Alpha", p: 0.3 }] } });
   expect(chancesNow(fall!, now)).toEqual(fall!.chances);
+});
+
+const report = { at: "2026-12-23T14:59:00Z", windowMin: 1, lon: -9.5, lat: -12.5 };
+
+test("an object reported down is fallen, whatever its last prediction said", () => {
+  expect(stage(item({ down: { report } }), now)).toBe("fallen");
+  expect(stage({ ...item(), fall: null, down: { report: null } }, now)).toBe("fallen");
+  expect(timing(item({ down: { report } }), now)).toBe("Fell 23 Dec, 14:59 UTC");
+  expect(timing({ ...item(), fall: null, down: { report: null } }, now)).toBe("Reported to have fallen");
+});
+
+test("the verdict says how far off the guess was, and whether the window held it", () => {
+  const at = (nominalAt: string, lowAt: string, highAt: string) => verdict(item({ fall: { nominalAt, lowAt, highAt } }).fall!, report);
+  expect(at("2026-12-23T16:59:00Z", "2026-12-23T14:59:00Z", "2026-12-23T20:00:00Z")).toEqual({ missedBy: "2 hours too late", held: true });
+  expect(at("2026-12-23T14:29:00Z", "2026-12-23T12:00:00Z", "2026-12-23T14:58:00Z")).toEqual({ missedBy: "30 min too early", held: false });
+  expect(at("2026-12-23T14:59:30Z", "2026-12-23T12:00:00Z", "2026-12-23T20:00:00Z").missedBy).toBe("Under a minute");
 });

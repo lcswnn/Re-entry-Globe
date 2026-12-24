@@ -90,6 +90,43 @@ describe.skipIf(!url)("getFeed", () => {
     expect(await getFeed(T)).toEqual({ items: [], updatedAt: null, stale: true, leftOut: 0 });
   });
 
+  /** Read as the site does, with only the site's own rights. */
+  async function asWeb(now: Date) {
+    await closeDb();
+    process.env.DATABASE_URL = `${url}?options=-c%20role%3Dweb`;
+    try { return await getFeed(now); } finally { await closeDb(); process.env.DATABASE_URL = url; }
+  }
+  async function reportDown(norad: number, heard: number, fell: number) {
+    await db.query("update objects set reported_down_at = $2 where norad = $1", [norad, at(heard)]);
+    await db.query("insert into fall_reports values ($1, $2, $3, 1, -9.5, -12.5)", [norad, at(heard), at(fell)]);
+  }
+
+  test("a reported fall says only that, until the switch is on", async () => {
+    await object(1); await predict(1, { madeAt: at(-9), nominal: -2, high: 1 }); await reportDown(1, -1, -5);
+    const { items } = await asWeb(T);
+    expect(items).toHaveLength(1);
+    expect(items[0]).toMatchObject({ norad: 1, fall: null, down: { report: null } });
+    expect(JSON.stringify(items)).not.toContain("-12.5");
+  });
+
+  test("with the switch on, a fall comes with the last prediction made before it", async () => {
+    await db.query(readFileSync(new URL("../../db/show-falls.sql", import.meta.url), "utf8"));
+    await object(1); await reportDown(1, -1, -5);
+    await predict(1, { madeAt: at(-9), nominal: -2, high: 1 });
+    await predict(1, { madeAt: at(-6), nominal: -3, high: 1 });
+    await predict(1, { madeAt: at(-4), nominal: 2, high: 5 }); // it had already fallen
+    const { items: [i] } = await asWeb(T);
+    expect(i.down).toEqual({ report: { at: at(-5).toISOString(), windowMin: 1, lon: -9.5, lat: -12.5 } });
+    expect(i.fall).toMatchObject({ madeAt: at(-6).toISOString(), nominalAt: at(-3).toISOString() });
+  });
+
+  test("a reported fall stays for 48 hours, even once the catalogue agrees", async () => {
+    await object(1); await predict(1); await reportDown(1, -47, -50); await lastCheck(1, "not_due");
+    await db.query("update objects set decayed_on = '2026-12-21' where norad = 1");
+    await object(2); await predict(2); await reportDown(2, -49, -52);
+    expect((await getFeed(T)).items.map((i) => i.norad)).toEqual([1]);
+  });
+
   const lastCheck = (norad: number, outcome: string) => db.query("update objects set last_check = $2 where norad = $1", [norad, outcome]);
 
   test("an object found not to be due any more is dropped", async () => {

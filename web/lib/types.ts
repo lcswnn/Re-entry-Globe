@@ -20,11 +20,15 @@ export interface Fall {
   outdated: boolean; // the newest orbit could not be used, so this could not be renewed
 }
 
+/** When and where Space-Track says it fell, give or take some minutes. */
+export interface FallReport { at: string; windowMin: number; lon: number; lat: number }
+
 export interface Item {
   norad: number; name: string; kind: Kind; owner: string | null; launched: string | null;
   rcs: number | null; // radar size, square metres
   orbit: OrbitData;
-  fall: Fall | null; // null for the ISS and Starlinks
+  fall: Fall | null; // null for the ISS and Starlinks. Once down: the last prediction made before the fall
+  down: { report: FallReport | null } | null; // set once it is reported to have fallen; no report if its details may not be shown
 }
 
 export interface Feed { items: Item[]; updatedAt: string | null; stale: boolean; leftOut: number } // leftOut: tracked objects the last run could not predict

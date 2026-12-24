@@ -5,7 +5,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 import pytest
 
 from reentry.sources import SourceError
-from reentry.spacetrack import Session, newest_orbits
+from reentry.spacetrack import FallReport, Session, fall_reports, newest_orbits
 
 ROWS = ('"NORAD_CAT_ID","OBJECT_NAME","CREATION_DATE","EPOCH","MEAN_MOTION","ECCENTRICITY","INCLINATION",'
         '"RA_OF_ASC_NODE","ARG_OF_PERICENTER","MEAN_ANOMALY","MEAN_MOTION_DOT"\n'
@@ -77,3 +77,57 @@ def test_trouble_is_an_error(site, status, body):
 def test_a_site_that_cannot_be_reached_is_an_error():
     with pytest.raises(SourceError):
         Session("u", "p", "http://127.0.0.1:1").query("class/gp")
+
+
+def messages(*rows):
+    """Made-up re-entry messages: (object, sent, fell, window in minutes, latitude, longitude)."""
+    return '"NORAD_CAT_ID","MSG_EPOCH","DECAY_EPOCH","WINDOW","LAT","LON"\n' + "".join(
+        ",".join(f'"{v}"' for v in row) + "\n" for row in rows)
+
+
+def reported(site, *rows):
+    site.body = messages(*rows)
+    return fall_reports(Session("u", "p", site.url), [16719, 5118])
+
+
+FINAL = (5118, "2026-12-24 12:00:00", "2026-12-24 08:00:00", 1, "-12.5", "350.5")
+
+
+def test_a_final_message_reports_a_fall(site):
+    assert reported(site, FINAL) == [FallReport(
+        5118, sent=datetime(2026, 12, 24, 12, tzinfo=timezone.utc), fell_at=datetime(2026, 12, 24, 8, tzinfo=timezone.utc),
+        window_min=1, lon=-9.5, lat=-12.5)]
+    assert [path for path, _ in site.asked] == [
+        "/basicspacedata/query/class/tip/NORAD_CAT_ID/5118,16719/orderby/MSG_EPOCH/format/csv"]
+
+
+@pytest.mark.parametrize("sent, window", [
+    ("2026-12-24 12:00:00", 60),  # past, but still a rough guess: these have been hours out
+    ("2026-12-24 07:00:00", 1),   # precise, but still to come
+    ("2026-12-24 08:05:00", 10),  # the window is still open
+])
+def test_a_message_that_is_still_a_prediction_reports_nothing(site, sent, window):
+    assert reported(site, (5118, sent, "2026-12-24 08:00:00", window, "1", "2")) == []
+
+
+def test_only_the_last_message_counts(site):
+    withdrawn = (5118, "2026-12-24 13:00:00", "2026-12-24 20:00:00", 120, "1", "2")
+    assert reported(site, withdrawn, FINAL) == []
+    better = (5118, "2026-12-24 13:00:00", "2026-12-24 08:03:00", 1, "-1", "20")
+    [r] = reported(site, better, FINAL)
+    assert (r.fell_at.minute, r.lon) == (3, 20)
+
+
+def test_no_messages_is_no_reports(site):
+    site.body = ""  # what Space-Track sends when it has none
+    assert fall_reports(Session("u", "p", site.url), [5118]) == []
+
+
+def test_a_message_that_cannot_be_read_is_left_out(site):
+    assert [r.norad for r in reported(site, (16719, "2026-12-24 12:00:00", "", "", "", ""), FINAL)] == [5118]
+
+
+def test_trouble_with_the_messages_is_an_error(site):
+    site.body = '{"error":"You have violated your query rate limit"}'
+    with pytest.raises(SourceError):
+        fall_reports(Session("u", "p", site.url), [5118])

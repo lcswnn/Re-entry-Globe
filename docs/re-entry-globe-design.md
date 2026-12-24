@@ -312,7 +312,7 @@ This section is **Proposed**, within the chosen stack.
 | Current orbits | CelesTrak, including its list of expected decays | Updates every 2 hours; download once per update, use CSV, stop on errors. Its usage page states no redistribution terms |
 | Newest orbits | Space-Track | Added on 23 December 2026. One request an hour, for the objects CelesTrak lists. If it fails, CelesTrak's orbits are used |
 | Past orbits and decay dates | Space-Track | Free account needed. Read on 23 December 2026: its documentation gives "express blanket approval" to redistribute orbits, the catalogue, and decay and re-entry data with a citation. Its user agreement still says not to pass on data or analysis "without prior express approval", so the owner may ask for confirmation |
-| Official predictions | Space-Track | Probably covered by the same blanket approval ("Satellite Decay and Reentry Data"); not shown until confirmed |
+| Official predictions and fall reports | Space-Track | Probably covered by the same blanket approval ("Satellite Decay and Reentry Data"); not shown until confirmed. Since 24 December 2026 the predictor reads them once an hour to know when to stop predicting, and keeps the final ones where the site cannot read them. The site says only that an object is reported to have fallen |
 | Past predictions for ML | Aerospace Corporation | A download for older data is mentioned in search results. The site refused automated access, so fields and terms are unchecked |
 | Live planes | OpenSky | Research and non-commercial use; 4,000 credits a day documented for registered users |
 | Typical traffic | OpenSky-derived 2019 to 2022 dataset | A CC-BY version exists, but covers the pandemic and gives only first and last positions. Probably not enough alone |
@@ -361,7 +361,7 @@ No question was deferred.
 
 ## Open threads
 
-- **Space-Track request:** sent by the owner on 23 December 2026. It asks for confirmation that the demo's path and the summary accuracy figures are covered by the blanket approval, and whether Space-Track's own re-entry predictions may be shown beside ours. Awaiting a reply; do not show those predictions until then.
+- **Space-Track request:** sent by the owner on 23 December 2026. It asks for confirmation that the demo's path and the summary accuracy figures are covered by the blanket approval, and whether Space-Track's own re-entry predictions may be shown beside ours. Awaiting a reply; do not show those predictions until then. Once Space-Track agrees, applying `db/show-falls.sql` shows when and where each object fell, beside our last prediction before that.
 - **Unchosen source:** typical traffic.
 - **Few objects, wide margins:** a trial on 22 December 2026 found one named rocket body due within 14 days, with a 95% range about four days wide. The step 1 plan adds a "too early to say where" state for margins over ± 12 hours.
 - **Visual design:** the blue is `#1337a5`. The owner has approved the lettering and asked for a subtle old screen effect.

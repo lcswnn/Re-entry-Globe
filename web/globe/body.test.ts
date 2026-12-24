@@ -112,3 +112,12 @@ test("airspaces light up by the falls still possible", () => {
   const s = scene({ ...falling, fall: { ...falling.fall!, moments } }, new Date(now + 60 * 60000));
   expect(s.lit).toEqual([{ id: "B", level: 1 }]);
 });
+
+test("a reported fall is marked where it happened, and nowhere if that may not be shown", () => {
+  const fell = { ...falling, down: { report: { at: iso(-60), windowMin: 1, lon: -9.5, lat: -12.5 } } };
+  expect(scene(fell, NOW)).toEqual({ pulse: [-9.5, -12.5], lit: [], ribbon: [], likeliest: [], laps: 0, dots: [] });
+  expect(apart(bodyOf(fell, NOW).at(now), [-9.5, -12.5])).toBeLessThan(0.01);
+  expect(bodyOf(fell, NOW).height(now)).toBe(0);
+  expect(dialEnd(fell, NOW)).toBe(now);
+  expect(scene({ ...falling, fall: null, down: { report: null } }, NOW)).toMatchObject({ pulse: null, dots: [] });
+});

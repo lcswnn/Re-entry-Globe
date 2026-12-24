@@ -7,6 +7,7 @@ from conftest import fixture_text
 from reentry import run
 from reentry.run import main, run_once
 from reentry.sources import CATALOG_URL, DECAYING_URL, ISS_URL, WEATHER_URL, SourceError, parse_orbits
+from reentry.spacetrack import FallReport
 
 NOW = datetime(2026, 12, 22, 18, tzinfo=timezone.utc)
 FILES = {DECAYING_URL: "decaying.csv", CATALOG_URL: "satcat.csv", WEATHER_URL: "sw.csv", ISS_URL: "iss.csv"}
@@ -262,3 +263,68 @@ def test_old_orbits_are_cleared_out(store, rows):
     run_once(store, feed(), NOW)
     run_once(store, feed(), NOW + timedelta(days=11))
     assert rows("select * from recent_orbits") == []
+
+
+FELL = FallReport(5118, sent=NOW, fell_at=NOW - timedelta(hours=4), window_min=1, lon=-9.5, lat=-12.5)
+
+
+def no_newer(norads):
+    return []
+
+
+def test_an_object_reported_down_gets_no_new_prediction(store, rows):
+    run_once(store, feed(), NOW - timedelta(hours=5))
+    asked = []
+    result = run_once(store, feed(), NOW, no_newer, lambda norads: asked.append(sorted(norads)) or [FELL])
+    assert (result.status, result.saved) == ("ok", 2)
+    assert asked == [[5118, 16719, 69793]]  # tracked objects only, in one request
+    assert len(rows("select * from predictions where norad = 5118")) == 1
+    assert rows("select norad, reported_down_at from objects where reported_down_at is not null") == [
+        {"norad": 5118, "reported_down_at": NOW}]
+    assert rows("select norad, fell_at, window_min, lon, lat from fall_reports") == [
+        {"norad": 5118, "fell_at": FELL.fell_at, "window_min": 1, "lon": -9.5, "lat": -12.5}]
+
+
+def test_a_later_message_corrects_the_first_without_changing_when_we_heard(store, rows):
+    run_once(store, feed(), NOW - timedelta(hours=5))
+    run_once(store, feed(), NOW, no_newer, lambda norads: [FELL])
+    run_once(store, feed(), NOW + timedelta(hours=1), no_newer, lambda norads: [replace(FELL, lon=20)])
+    assert rows("select reported_down_at from objects where norad = 5118") == [{"reported_down_at": NOW}]
+    assert rows("select lon from fall_reports") == [{"lon": 20}]
+
+
+def test_a_withdrawn_report_brings_the_object_back(store, rows):
+    run_once(store, feed(), NOW - timedelta(hours=5))
+    run_once(store, feed(), NOW, no_newer, lambda norads: [FELL])
+    assert run_once(store, feed(), NOW + timedelta(hours=1), no_newer, lambda norads: []).saved == 3
+    assert rows("select * from objects where reported_down_at is not null") == [] == rows("select * from fall_reports")
+
+
+def without(norad):
+    head, *lines = feed().files[DECAYING_URL].splitlines()
+    return "\n".join([head, *(l for l in lines if f",{norad}," not in l)])
+
+
+def test_falls_are_looked_for_after_an_object_leaves_the_list(store, rows):
+    run_once(store, feed(), NOW - timedelta(hours=5))
+    f = feed({DECAYING_URL: without(5118)})
+    f.files[CATALOG_URL] = f.files[CATALOG_URL].replace("1971-04-07,PLMSC,,", "1971-04-07,PLMSC,2026-12-22,")
+    asked = []
+    run_once(store, f, NOW, no_newer, lambda norads: asked.append(sorted(norads)) or [FELL])
+    assert asked == [[5118, 16719, 69793]]
+    assert len(rows("select * from fall_reports")) == 1
+    asked.clear()
+    run_once(store, f, NOW + timedelta(hours=1), no_newer, lambda norads: asked.append(sorted(norads)) or [])
+    assert asked == [[16719, 69793]]  # the catalogue agrees it fell, so there is nothing more to ask
+    assert len(rows("select * from fall_reports")) == 1
+
+
+def test_when_the_messages_fail_nothing_more_is_asked_of_space_track(store, rows):
+    run_once(store, feed(), NOW - timedelta(hours=5))
+    run_once(store, feed(), NOW, no_newer, lambda norads: [FELL])
+    def down(norads):
+        raise SourceError("Space-Track answered 500")
+    asked = []
+    result = run_once(store, feed(), NOW + timedelta(hours=1), lambda norads: asked.append(norads) or [], down)
+    assert (result.status, result.saved, asked) == ("partial", 2, []) and "Space-Track answered 500" in result.note
+    assert rows("select reported_down_at from objects where norad = 5118") == [{"reported_down_at": NOW}]  # still down

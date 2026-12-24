@@ -1,7 +1,8 @@
 """The scheduled job: read the feeds, simulate each tracked object, save the results.
 
 Run with: DATABASE_URL=... python -m reentry.run
-With SPACETRACK_USER and SPACETRACK_PASSWORD set too, it uses the newest orbits from Space-Track.
+With SPACETRACK_USER and SPACETRACK_PASSWORD set too, it uses the newest orbits from Space-Track, and stops
+predicting an object once Space-Track reports that it has fallen.
 """
 
 import os
@@ -9,6 +10,7 @@ import sys
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta, timezone
+from functools import partial
 from pathlib import Path
 
 from .airspace import Airspaces
@@ -17,7 +19,7 @@ from .classify import classify
 from .decay import NotDue, Skipped, nominal_track, possible_path, simulate
 from .sources import (CATALOG_URL, DECAYING_URL, ISS_URL, WEATHER_URL, CatalogEntry, Orbit, SourceError, SpaceWeather,
                       fetch, parse_catalog, parse_orbits, parse_space_weather)
-from .spacetrack import Session, newest_orbits
+from .spacetrack import FallReport, Session, fall_reports, newest_orbits
 from .store import Store
 
 AIRSPACES = Path(__file__).parents[3] / "data" / "airspaces.geojson"
@@ -30,6 +32,7 @@ BETWEEN_DOWNLOADS = timedelta(hours=2)  # CelesTrak: each file at most once per 
 
 Fetch = Callable[[str], str]
 Newest = Callable[[Iterable[int]], list[Orbit]]
+Reports = Callable[[Iterable[int]], list[FallReport]]
 
 
 @dataclass
@@ -44,7 +47,7 @@ def _predict(store: Store, run_id: int, orbit: Orbit, entry: CatalogEntry | None
              weather: SpaceWeather, air: Airspaces, now: datetime) -> str | None:
     """Save one object's prediction. Returns why not, "" if it is simply not due yet, or None when saved.
 
-    The catalogue has not reported a fall, so the object is taken to be still up now.
+    No fall has been reported, so the object is taken to be still up now.
     """
     table = density_table(orbit.inc, orbit.epoch, weather)
     store.save_orbit(orbit)
@@ -88,7 +91,8 @@ def _refresh(orbits: list[Orbit], newest: Newest) -> list[Orbit]:
             for o in orbits]
 
 
-def run_once(store: Store, fetch: Fetch, now: datetime, newest: Newest | None = None) -> RunResult:
+def run_once(store: Store, fetch: Fetch, now: datetime, newest: Newest | None = None,
+             reports: Reports | None = None) -> RunResult:
     run_id = store.start_run()
     result = RunResult()
     notes = []
@@ -109,6 +113,7 @@ def run_once(store: Store, fetch: Fetch, now: datetime, newest: Newest | None = 
     except SourceError as e:
         notes.append(f"space station: {e}")
 
+    watched = store.tracked_objects()  # before the catalogue has its say, so that no fall report is missed
     for norad in store.open_objects():
         entry = catalog.get(norad)
         if entry and entry.decayed:
@@ -127,15 +132,21 @@ def run_once(store: Store, fetch: Fetch, now: datetime, newest: Newest | None = 
             continue
         tracked.append(orbit)
 
-    if newest and tracked:
-        for orbit in tracked:
-            store.save_orbit(orbit)  # still helps to measure drag, once a newer one takes its place
-        try:
+    try:  # if Space-Track refuses one request, it is not sent the next
+        watched |= {o.norad for o in tracked}
+        if reports and watched:
+            store.save_falls(watched, reports(watched), now)
+        if newest and tracked:
+            for orbit in tracked:
+                store.save_orbit(orbit)  # still helps to measure drag, once a newer one takes its place
             tracked = _refresh(tracked, newest)
-        except SourceError as e:
-            notes.append(str(e))
+    except SourceError as e:
+        notes.append(str(e))
+    down = store.reported_down()  # including falls reported to earlier runs
 
     for orbit in tracked:
+        if orbit.norad in down:
+            continue
         entry = catalog.get(orbit.norad)
         kind = classify(orbit, entry)
         try:
@@ -160,14 +171,15 @@ def run_once(store: Store, fetch: Fetch, now: datetime, newest: Newest | None = 
     return result
 
 
-def main(store: Store, fetch: Fetch, now: datetime, newest: Newest | None = None) -> int:
+def main(store: Store, fetch: Fetch, now: datetime, newest: Newest | None = None,
+         reports: Reports | None = None) -> int:
     if last := store.last_run():
         started, status = last
         gap = BETWEEN_RUNS if status in ("ok", "partial") else BETWEEN_DOWNLOADS  # after trouble, wait longer
         if now - started < gap:
             print(f"last run started {started:%Y-%m-%d %H:%M} UTC, less than {gap} ago; nothing to do")
             return 0
-    result = run_once(store, sparing(store, fetch, now), now, newest)
+    result = run_once(store, sparing(store, fetch, now), now, newest, reports)
     print(f"{result.status}: {result.saved} predictions saved" + (f"; {result.note}" if result.note else ""))
     return 1 if result.status == "failed" else 0
 
@@ -176,4 +188,7 @@ if __name__ == "__main__":
     user, password = os.environ.get("SPACETRACK_USER"), os.environ.get("SPACETRACK_PASSWORD")
     session = Session(user, password) if user and password else None
     with Store(os.environ["DATABASE_URL"]) as s:
-        sys.exit(main(s, fetch, datetime.now(timezone.utc), session and (lambda norads: newest_orbits(session, norads))))
+        now = datetime.now(timezone.utc)
+        if session:
+            sys.exit(main(s, fetch, now, partial(newest_orbits, session), partial(fall_reports, session)))
+        sys.exit(main(s, fetch, now))

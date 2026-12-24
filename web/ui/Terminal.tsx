@@ -59,8 +59,8 @@ async function loadFeed(): Promise<Feed> {
   return r.json();
 }
 
-/** An object past its window whose place was never worked out: nothing honest to draw. */
-const isPlaceless = (item: Item, now: Date) => stage(item, now) === "overdue" && !item.fall?.track.length;
+/** An object that is down, or should be, with no place to show for it: nothing honest to draw. */
+const isPlaceless = (item: Item, now: Date) => (item.down ? !item.down.report : stage(item, now) === "overdue" && !item.fall?.track.length);
 
 // Each digit sits in its own slot so the clock does not shuffle as it ticks.
 function Clock() {
@@ -256,7 +256,7 @@ export function Terminal() {
   // 10 minutes, as the lap and the window ahead move on.
   const drawable = selected && !isPlaceless(selected, now) ? selected : null;
   const sceneKey = drawable && [
-    drawable.norad, drawable.fall?.madeAt, drawable.orbit.epoch, stage(drawable, now),
+    drawable.norad, drawable.down?.report?.at, drawable.fall?.madeAt, drawable.orbit.epoch, stage(drawable, now),
     drawable.fall && Date.parse(drawable.fall.nominalAt) <= now.getTime(), Math.floor(now.getTime() / 600_000),
   ].join();
   useEffect(() => {
@@ -352,7 +352,7 @@ export function Terminal() {
         label(el, open && m?.group.visible ? m.group.position : null);
       }
       // In the close view the line to the card leaves to the right, so the label goes underneath. In the demo the text is underneath, so it goes to the right.
-      label(pulseLabel.current, globe.pulse?.point ?? null, ...(inDemo ? [70, -80] : globe.mode === "ground" ? [-70, 62] : [16, 14]));
+      label(pulseLabel.current, globe.pulse?.point ?? null, ...(inDemo ? [70, -80] : globe.mode === "ground" ? [-70, 62] : selected?.down ? [globe.frameSize() / 2 + 10, 10] : [16, 14]));
 
       label(lapLabel.current, located && !inDemo ? globe.lapSpot(clearBox(lapLabel.current!.offsetWidth)) : null, 14, 2);
 
@@ -378,7 +378,7 @@ export function Terminal() {
     };
     id = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(id);
-  }, [globe, inDemo, still, drawable, focusId, dial, now, hasSelection, located]);
+  }, [globe, inDemo, still, selected, drawable, focusId, dial, now, hasSelection, located]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -403,7 +403,7 @@ export function Terminal() {
     if (isSmall()) setPanel("right");
   };
   const toggle = (set: (f: (v: boolean) => boolean) => void) => () => set((v) => !v);
-  const timeDial = selected && <TimeDial item={selected} now={now} dial={dial} dialEnd={dialEnd(selected, now)} small={small} onDial={onDial} />;
+  const timeDial = selected && !selected.down && <TimeDial item={selected} now={now} dial={dial} dialEnd={dialEnd(selected, now)} small={small} onDial={onDial} />;
   const settings = (
     <Settings sound={sound} still={still} old={old} onSound={() => { changeSound(!sound); if (!sound) snd.press(); }} onStill={toggle(setStill)} onOld={toggle(setOld)} />
   );
@@ -420,7 +420,8 @@ export function Terminal() {
             ref={(el) => { if (el) labels.current.set(String(i.norad), el); else labels.current.delete(String(i.norad)); }}>{i.name}</span>
         ))}
         <span className="pulse" style={{ display: "none" }} ref={pulseLabel}>
-          {inDemo ? "10:01 UTC" : located && selected.fall ? <>Most likely, ± {span(selected.fall.marginH)}{laps > 1 && <><br />Likeliest of {laps} laps</>}</> : ""}
+          {inDemo ? "10:01 UTC" : located && selected.fall ? <>Most likely, ± {span(selected.fall.marginH)}{laps > 1 && <><br />Likeliest of {laps} laps</>}</>
+            : selected?.down?.report ? `Fell here, ± ${span(selected.down.report.windowMin / 60)}` : ""}
         </span>
         <span className="laps" style={{ display: "none" }} ref={lapLabel}>{laps > 1 ? `Likeliest of ${laps} laps` : ""}</span>
       </div>
@@ -446,7 +447,7 @@ export function Terminal() {
         detail={detail === "how" ? <HowItWorks /> : detail === "calculation" && located ? <Calculation item={selected} now={now} /> : null}
         small={small} settings={settings} onHow={() => openDetail("how")} />
       {!small && <div id="keys">{settings}</div>}
-      {!small && selected && !inDemo && <div id="band">{timeDial}</div>}
+      {!small && timeDial && !inDemo && <div id="band">{timeDial}</div>}
 
       {selected && !inDemo && (
         <ObjectCard ref={card} hidden={small ? panel !== null : reading} timeDial={small && timeDial} item={selected} now={now} ground={ground} canFly={!!globe && !!selected.fall?.track.length}

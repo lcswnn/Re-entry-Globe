@@ -1,4 +1,5 @@
 from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
 
 import psycopg
 import pytest
@@ -8,6 +9,7 @@ from reentry.airspace import Chance
 from reentry.atmosphere import density_table
 from reentry.decay import PathPoint, TrackPoint, simulate
 from reentry.sources import SpaceWeather, parse_catalog, parse_orbits
+from reentry.spacetrack import FallReport
 
 SL3 = next(o for o in parse_orbits(fixture_text("decaying.csv")) if o.norad == 5118)
 ENTRY = parse_catalog(fixture_text("satcat.csv"))[5118]
@@ -113,6 +115,10 @@ def test_predictor_role_can_do_its_job(store, rows):
     store.mark_decayed(5118, date(2026, 12, 28))
     store.save_orbit(SL3)
     store.forget_orbits(SL3.epoch + timedelta(days=1))
+    report = FallReport(5118, SL3.epoch, SL3.epoch, 1, 2, 3)
+    store.save_falls({5118}, [report], SL3.epoch)
+    store.save_falls({5118}, [report], SL3.epoch)
+    store.save_falls({5118}, [], SL3.epoch)
     store.finish_run(run, "ok", "")
     with pytest.raises(psycopg.errors.InsufficientPrivilege):
         store._db.execute("delete from predictions")
@@ -132,7 +138,7 @@ def test_supabase_public_api_roles_get_nothing(rows, schema_sql):
     rows(schema_sql)
     for role in ("anon", "authenticated"):
         rows(f"set role {role}")
-        for table in ("objects", "runs", "predictions", "current_paths", "recent_orbits", "downloads"):
+        for table in ("objects", "runs", "predictions", "current_paths", "recent_orbits", "downloads", "fall_reports"):
             for change in (f"select * from {table}", f"insert into {table} default values", f"truncate {table} cascade"):
                 with pytest.raises(psycopg.errors.InsufficientPrivilege):
                     rows(change)
@@ -149,6 +155,7 @@ def test_a_role_granted_access_by_mistake_still_sees_no_rows(rows, saved):
 
 def test_schema_upgrades_a_database_made_before_the_later_columns(rows, saved, schema_sql):
     rows("alter table objects drop column last_check; alter table runs drop column left_out;"
+         "alter table objects drop column reported_down_at; drop table fall_reports;"
          "alter table current_paths drop column moments")
     rows(schema_sql)
     assert rows("select last_check from objects") == [{"last_check": "predicted"}]
@@ -161,7 +168,7 @@ def test_an_orbit_reads_back_the_same_and_is_kept_once(store):
     assert store.recent_orbits(1) == []
 
 
-@pytest.mark.parametrize("table", ["recent_orbits", "downloads"])
+@pytest.mark.parametrize("table", ["recent_orbits", "downloads", "fall_reports"])
 def test_the_site_cannot_read_the_predictors_notes(rows, table):
     rows("set role web")
     with pytest.raises(psycopg.errors.InsufficientPrivilege):
@@ -184,3 +191,16 @@ def test_a_download_is_kept_until_the_next_one(store, rows):
     assert rows("select length(body) as n from downloads")[0]["n"] < 500  # packed
     store.save_download("https://a", second, None)  # tried, and nothing came
     assert store.download("https://a") == (second, None)
+
+
+def test_only_the_switch_lets_the_site_read_the_fall_reports(store, rows, schema_sql):
+    show = (Path(__file__).parents[2] / "db" / "show-falls.sql").read_text()
+    store.save_falls({5118}, [FallReport(5118, SL3.epoch, SL3.epoch, 1, 2, 3)], SL3.epoch)
+    rows(schema_sql)  # applying the schema again does not turn it on
+    rows("set role web")
+    with pytest.raises(psycopg.errors.InsufficientPrivilege):
+        rows("select * from fall_reports")
+    rows("reset role")
+    rows(show)
+    rows("set role web")
+    assert [r["norad"] for r in rows("select * from fall_reports")] == [5118]

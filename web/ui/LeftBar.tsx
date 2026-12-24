@@ -51,10 +51,11 @@ interface Props {
 
 export function LeftBar({ open, items, failed, stale, updatedAt, leftOut, now, selected, filter, showBurn, onFilter, onBurn, onPick, onHover, onHome }: Props) {
   const shown = items.filter((i) => isShown(i, filter, showBurn));
-  const falling = items.some((i) => i.kind === "stage" || i.kind === "satellite");
+  const falling = items.some((i) => !i.down && (i.kind === "stage" || i.kind === "satellite"));
   const early = shown.filter((i) => stage(i, now) === "too_early");
-  const staying = shown.filter((i) => !i.fall);
-  const soon = shown.filter((i) => !early.includes(i) && !staying.includes(i));
+  const fallen = shown.filter((i) => i.down);
+  const staying = shown.filter((i) => !i.fall && !i.down);
+  const soon = shown.filter((i) => !early.includes(i) && !staying.includes(i) && !i.down);
   const rows = (some: Item[], title?: ReactNode) => some.length > 0 && (
     <>
       {title && <li className="group">{title}</li>}
@@ -81,6 +82,7 @@ export function LeftBar({ open, items, failed, stale, updatedAt, leftOut, now, s
       <ul id="list">
         {rows(soon)}
         {rows(early, "Too early to say where")}
+        {rows(fallen, "Down")}
         {rows(staying, "Also in orbit")}
       </ul>
       <div className="foot">

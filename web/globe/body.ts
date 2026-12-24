@@ -48,9 +48,13 @@ const inOrbit = (o: OrbitData): Course => ({
 });
 
 export function bodyOf(item: Item, now: Date): Body {
-  const { fall } = item;
+  const { fall, down } = item;
   const base = { id: String(item.norad), name: item.name, shape: item.kind === "burns_up" ? "satellite" : item.kind } as const;
   const orbiting = inOrbit(item.orbit);
+  if (down?.report) {
+    const spot: LonLat = [down.report.lon, down.report.lat];
+    return { ...base, at: () => spot, height: () => 0, landsAt: null };
+  }
   if (!fall) return { ...base, ...orbiting, landsAt: null };
   if (stage(item, now) === "overdue") {
     const spot: LonLat = [fall.lon, fall.lat];
@@ -66,7 +70,7 @@ export function bodyOf(item: Item, now: Date): Body {
 export function dialEnd(item: Item, now: Date): number {
   const s = stage(item, now);
   if (s === "located") return Date.parse(item.fall!.nominalAt);
-  return s === "overdue" || s === "passed" ? now.getTime() : now.getTime() + periodMs(item.orbit);
+  return s === "overdue" || s === "passed" || s === "fallen" ? now.getTime() : now.getTime() + periodMs(item.orbit);
 }
 
 /** Dots along a course. */
@@ -87,6 +91,7 @@ const NOTHING: Scene = { dots: [], ribbon: [], likeliest: [], laps: 0, lit: [], 
 export function scene(item: Item, now: Date): Scene {
   const { fall } = item;
   const s = stage(item, now);
+  if (item.down) return { ...NOTHING, pulse: item.down.report && [item.down.report.lon, item.down.report.lat] };
   if (!fall || s === "too_early") return { ...NOTHING, dots: lap(item, now) };
   if (!fall.track.length) return NOTHING;
 
