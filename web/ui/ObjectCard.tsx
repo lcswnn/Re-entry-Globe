@@ -14,7 +14,7 @@ const WHAT: Record<Item["kind"], string> = {
 
 interface Props {
   item: Item; now: Date; ground: boolean; canFly: boolean; ref: Ref<HTMLElement>; hidden: boolean;
-  timeDial: ReactNode; // on phones, where there is no right bar beside the globe
+  timeDial: ReactNode; // on phones, where there is no room for it under the globe
   onClose: () => void; onCalculation: () => void; onView: () => void;
 }
 
@@ -52,7 +52,7 @@ export function ObjectCard({ item, now, ground, canFly, ref, hidden, timeDial, o
       {(s === "overdue" || item.kind === "iss") && <p className="state"><b>{timing(item, now)}</b></p>}
       {top && (
         <div className="call">
-          <PixelText text={oneDecimalPct(top.p)} level={levelOver(top)} />
+          <PixelText text={oneDecimalPct(top.p)} level={levelOver(top)} dot={timeDial ? 3 : 6} />
           <p><b>{LEVEL_WORDS[levelOver(top)]}.</b> Chance it falls over {top.name}{top.id === likeliest.id && ", the likeliest airspace"}.</p>
         </div>
       )}

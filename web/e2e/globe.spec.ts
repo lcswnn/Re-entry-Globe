@@ -11,6 +11,17 @@ test("selecting an object frames it on the globe", async ({ page }) => {
   await expect(page.locator("#labels")).toContainText("Most likely, ± 2 hours");
 });
 
+test("the likeliest lap is named, with how many there could be", async ({ page }) => {
+  await enter(page);
+  const shown = page.locator("#labels :is(.laps, .pulse):visible");
+  await expect(shown).toHaveCount(0);
+  await pick(page, "SL-3 R/B");
+  await page.getByRole("button", { name: "See likely spot" }).click();
+  await expect(shown).toHaveText(["Most likely, ± 2 hoursLikeliest of 3 laps"]); // a window of 4 hours, at 88 minutes a lap
+  await page.keyboard.press("Escape");
+  await expect(shown).toHaveCount(0);
+});
+
 test("clicking an object's label on the globe selects it", async ({ page }) => {
   await enter(page);
   const label = page.locator("#labels .obj:visible").first();

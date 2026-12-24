@@ -1,9 +1,9 @@
 "use client";
 // The whole terminal: loads the parts, holds what is selected, and keeps the globe and panels in step.
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { DEMO_LANDS, STEPS, demoBody, demoPath, demoTime } from "@/demo/steps";
 import { Airspaces } from "@/globe/airspaces";
-import { bodyOf, dialEnd, scene } from "@/globe/body";
+import { bodyOf, dialEnd, lap, scene } from "@/globe/body";
 import type { Globe } from "@/globe/Globe";
 import type { Feed, Item } from "@/lib/types";
 import { ago, span, stage } from "@/lib/view";
@@ -13,7 +13,8 @@ import { Calculation, HowItWorks } from "./Details";
 import { type Filter, LeftBar, isShown } from "./LeftBar";
 import { ObjectCard } from "./ObjectCard";
 import { OldScreen } from "./OldScreen";
-import { DIAL_MAX, RightBar, TimeDial } from "./RightBar";
+import { RightBar, Settings } from "./RightBar";
+import { DIAL_MAX, TimeDial } from "./TimeDial";
 import * as snd from "./sound";
 
 const REFRESH_MS = 300_000;
@@ -37,6 +38,19 @@ function clearMiddle(): number {
   const tops = [...document.querySelectorAll("#demo, .panel.open, #card")].map((e) => e.getBoundingClientRect()).filter((b) => b.height > 0).map((b) => b.top);
   const top = document.getElementById("top")!.getBoundingClientRect().bottom;
   return tops.length ? (top + Math.min(...tops)) / 2 : innerHeight / 2;
+}
+
+/** Where on the globe a label this wide can be read, clear of everything around it. */
+function clearBox(width: number) {
+  const box = (id: string) => document.getElementById(id)?.getBoundingClientRect();
+  const small = isSmall();
+  const beside = box("card")?.width ? box("card") : box("right");
+  return {
+    left: small ? 12 : (box("left")?.right ?? 0) + 12,
+    right: (small ? innerWidth : beside?.left ?? innerWidth) - width - 30,
+    top: (box("top")?.bottom ?? 0) + 34,
+    bottom: (small ? beside?.top ?? innerHeight : box("band")?.top ?? innerHeight) - 14,
+  };
 }
 
 async function loadFeed(): Promise<Feed> {
@@ -70,7 +84,7 @@ export function Terminal() {
   const [picked, setPicked] = useState<number | null>(null);
   const [ground, setGround] = useState(false);
   const [dial, setDial] = useState(0);
-  const [hint, setHint] = useState("");
+  const [hovered, setHovered] = useState<number | null>(null);
   const [filter, setFilter] = useState<Filter>("all");
   const [showBurn, setShowBurn] = useState(false);
   const [detail, setDetail] = useState<"calculation" | "how" | null>(null);
@@ -86,10 +100,10 @@ export function Terminal() {
   const canvas = useRef<HTMLCanvasElement>(null);
   const labels = useRef(new Map<string, HTMLElement>());
   const pulseLabel = useRef<HTMLSpanElement>(null);
+  const lapLabel = useRef<HTMLSpanElement>(null);
   const leader = useRef<SVGPathElement>(null);
   const frame = useRef<SVGRectElement>(null);
   const card = useRef<HTMLElement>(null);
-  const hintTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const lastTick = useRef(0);
   const demoFlight = useRef({ from: 0, to: 0, start: 0, at: demoTime(STEPS[0].minute) });
 
@@ -108,7 +122,6 @@ export function Terminal() {
     setPicked(norad);
     setDial(0);
     setGround(false);
-    setHint("");
     setDetail(null);
     setPanel(null);
     snd.swing();
@@ -232,9 +245,12 @@ export function Terminal() {
   useEffect(() => {
     if (!globe) return;
     globe.show("demo", inDemo);
-    for (const item of items) globe.show(String(item.norad), !inDemo && isShown(item, filter, showBurn) && !isPlaceless(item, now));
+    for (const item of items) {
+      const alone = picked === null || picked === item.norad; // the rest would be stars with no names
+      globe.show(String(item.norad), !inDemo && alone && isShown(item, filter, showBurn) && !isPlaceless(item, now));
+    }
   // eslint-disable-next-line react-hooks/exhaustive-deps -- items comes from feed
-  }, [globe, feed, now, filter, showBurn, inDemo]);
+  }, [globe, feed, now, filter, showBurn, inDemo, picked]);
 
   // Redraw the selected object's scene when it is picked, when its data or stage changes, and every
   // 10 minutes, as the lap and the window ahead move on.
@@ -248,6 +264,8 @@ export function Terminal() {
     if (drawable) globe.select(scene(drawable, now), airspaces); else globe.clearSelection();
   // eslint-disable-next-line react-hooks/exhaustive-deps -- sceneKey says when the scene really changes
   }, [globe, airspaces, sceneKey, inDemo]);
+
+  const laps = useMemo(() => (drawable ? scene(drawable, now).laps : 0), [drawable, now]);
 
   const focusId = drawable ? String(drawable.norad) : null;
   useEffect(() => {
@@ -276,19 +294,28 @@ export function Terminal() {
   useEffect(() => { globe?.setStill(still); }, [globe, still]);
   useEffect(() => { globe?.onPick((id) => { if (!inDemo) select(+id); }); }, [globe, inDemo, select]);
 
+  // Pointing at an object in the list draws its next lap, while nothing is selected.
+  const hoveredItem = !inDemo && picked === null ? items.find((i) => i.norad === hovered) : undefined;
+  useEffect(() => {
+    globe?.hint(hoveredItem && !isPlaceless(hoveredItem, new Date()) ? lap(hoveredItem, new Date()) : null);
+  }, [globe, hoveredItem]);
+
   const hasSelection = selected !== null;
+  const reading = detail !== null;
   useEffect(() => {
     if (!globe) return;
     const layout = () => {
       globe.resize();
       if (isSmall()) return; // the frame loop keeps the globe in the clear part of the screen
-      if (inDemo) globe.shiftTo(0, innerHeight * 0.17);
-      else globe.shiftTo(hasSelection ? 162 : 0, 0);
+      if (inDemo) return globe.shiftTo(0, innerHeight * 0.17);
+      // Centred between whatever stands at the sides, and above the time dial.
+      const left = document.getElementById("left")!.getBoundingClientRect().right;
+      globe.shiftTo(hasSelection || reading ? 0 : -left / 2, hasSelection ? 72 : -14);
     };
     layout();
     addEventListener("resize", layout);
     return () => removeEventListener("resize", layout);
-  }, [globe, inDemo, hasSelection]);
+  }, [globe, inDemo, hasSelection, reading]);
 
   // ---------- every frame ----------
   useEffect(() => {
@@ -324,8 +351,10 @@ export function Terminal() {
         const m = globe.markers.get(name);
         label(el, open && m?.group.visible ? m.group.position : null);
       }
-      // In the close view the card sits to the right, so the label goes underneath. In the demo the text is underneath, so it goes to the right.
+      // In the close view the line to the card leaves to the right, so the label goes underneath. In the demo the text is underneath, so it goes to the right.
       label(pulseLabel.current, globe.pulse?.point ?? null, ...(inDemo ? [70, -80] : globe.mode === "ground" ? [-70, 62] : [16, 14]));
+
+      label(lapLabel.current, located && !inDemo ? globe.lapSpot(clearBox(lapLabel.current!.offsetWidth)) : null, 14, 2);
 
       const at = globe.focus && globe.mode !== "home" ? globe.project(globe.focus.group.position) : null;
       const side = at?.visible ? globe.frameSize() : 0;
@@ -335,44 +364,36 @@ export function Terminal() {
 
       const c = card.current;
       line.setAttribute("d", "");
-      if (c && !isSmall()) {
+      if (c && !c.hidden && !isSmall()) {
         const onGround = globe.mode === "ground" && globe.pulse;
         const s = onGround ? globe.project(globe.pulse!.point) : at;
-        // The card floats up and to the right of its object, kept clear of both bars.
-        const w = c.offsetWidth, h = c.offsetHeight;
-        const x = Math.min(innerWidth - 324 - w, Math.max(324, (s?.x ?? innerWidth / 2) + 150));
-        const y = Math.min(innerHeight - h - 20, Math.max(60, (s?.y ?? innerHeight / 2) - h * 0.62));
-        c.style.left = `${x}px`;
-        c.style.top = `${y}px`;
-        if (s && s.x < x) {
-          const ay = Math.min(y + h - 40, Math.max(y + 40, s.y - 40));
-          line.setAttribute("d", `M${s.x + (onGround ? 26 : side / 2)} ${s.y} L${x - 34} ${ay} L${x} ${ay}`);
+        const x = c.offsetLeft, y = c.offsetTop, h = c.offsetHeight;
+        const from = s && s.x + (onGround ? 26 : side / 2);
+        if (s?.visible && from! < x - 34) {
+          const ay = Math.min(y + h - 60, Math.max(y + 60, s.y - 40));
+          line.setAttribute("d", `M${from} ${s.y} L${x - 34} ${ay} L${x} ${ay}`);
         }
       }
       id = requestAnimationFrame(loop);
     };
     id = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(id);
-  }, [globe, inDemo, still, drawable, focusId, dial, now, hasSelection]);
+  }, [globe, inDemo, still, drawable, focusId, dial, now, hasSelection, located]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
-      if (step !== null) exitDemo(); else if (picked !== null) deselect(); else setPanel(null);
+      if (step !== null) exitDemo();
+      else if (detail !== null) { setDetail(null); setPanel(null); }
+      else if (picked !== null) deselect();
+      else setPanel(null);
     };
     addEventListener("keydown", onKey);
     return () => removeEventListener("keydown", onKey);
-  }, [step, picked]);
+  }, [step, picked, detail]);
 
   // ---------- time dial ----------
-  const showHint = () => {
-    if (!hint) snd.buzz();
-    setHint("Pick an object first, from the list or the globe.");
-    clearTimeout(hintTimer.current);
-    hintTimer.current = setTimeout(() => setHint(""), 5000);
-  };
   const onDial = (v: number) => {
-    if (!selected) return showHint();
     setDial(v);
     if (Math.abs(v - lastTick.current) > 14) { lastTick.current = v; snd.tick(v / DIAL_MAX); }
   };
@@ -382,9 +403,9 @@ export function Terminal() {
     if (isSmall()) setPanel("right");
   };
   const toggle = (set: (f: (v: boolean) => boolean) => void) => () => set((v) => !v);
-  const timeDial = (
-    <TimeDial item={selected} now={now} dial={dial} dialEnd={selected ? dialEnd(selected, now) : 0} hint={hint} onDial={onDial}
-      onDialPress={() => { if (!selected) showHint(); }} />
+  const timeDial = selected && <TimeDial item={selected} now={now} dial={dial} dialEnd={dialEnd(selected, now)} small={small} onDial={onDial} />;
+  const settings = (
+    <Settings sound={sound} still={still} old={old} onSound={() => { changeSound(!sound); if (!sound) snd.press(); }} onStill={toggle(setStill)} onOld={toggle(setOld)} />
   );
   const stale = !!feed && (!feed.updatedAt || now.getTime() - Date.parse(feed.updatedAt) > STALE_MS);
 
@@ -393,13 +414,15 @@ export function Terminal() {
       <canvas id="globe" ref={canvas} onPointerDown={() => setPanel(null)} aria-label="3D outline globe. Drag to turn it, scroll to zoom. Use the object list to select an object." />
       {running && !globe && !inDemo && !selected && <p id="flat">{"This browser can't draw the globe. The list still works."}</p>}
       <div id="labels" aria-hidden="true">
-        {items.map((i) => (
+        {/* No names on Starlinks: there can be a hundred, and they would cover each other. */}
+        {items.filter((i) => i.kind !== "burns_up").map((i) => (
           <span key={i.norad} className="obj" style={{ display: "none" }} onClick={() => select(i.norad)}
             ref={(el) => { if (el) labels.current.set(String(i.norad), el); else labels.current.delete(String(i.norad)); }}>{i.name}</span>
         ))}
         <span className="pulse" style={{ display: "none" }} ref={pulseLabel}>
-          {inDemo ? "10:01 UTC" : located && selected.fall ? `Most likely, ± ${span(selected.fall.marginH)}` : ""}
+          {inDemo ? "10:01 UTC" : located && selected.fall ? <>Most likely, ± {span(selected.fall.marginH)}{laps > 1 && <><br />Likeliest of {laps} laps</>}</> : ""}
         </span>
+        <span className="laps" style={{ display: "none" }} ref={lapLabel}>{laps > 1 ? `Likeliest of ${laps} laps` : ""}</span>
       </div>
 
       <header id="top">
@@ -407,19 +430,26 @@ export function Terminal() {
         <Clock />
         {small && !inDemo && <button className="strong" onClick={startDemo}>Play Demo</button>}
         {!inDemo && feed?.updatedAt && <p id="tag" className={stale ? "stale" : ""}><span>Last updated </span>{ago(feed.updatedAt, now)}</p>}
+        {!small && !inDemo && (
+          <div id="actions">
+            <button onClick={() => openDetail("how")}>How it works</button>
+            <button id="play" className="strong" onClick={startDemo}>Play Demo</button>
+            {!selected && !reading && <p>Spain and France, November 2022.<br />Would you have closed the sky?</p>}
+          </div>
+        )}
       </header>
 
       <LeftBar open={panel === "left"} items={items} failed={failed} stale={stale} updatedAt={feed?.updatedAt ?? null} leftOut={feed?.leftOut ?? 0} now={now} selected={picked} filter={filter} showBurn={showBurn}
-        onFilter={(f) => { setFilter(f); }} onBurn={toggle(setShowBurn)} onPick={select}
+        onFilter={(f) => { setFilter(f); }} onBurn={toggle(setShowBurn)} onPick={select} onHover={setHovered}
         onHome={() => { setPanel(null); deselect(); }} />
       <RightBar open={panel === "right"} onBack={() => { setDetail(null); if (small && detail === "calculation") setPanel(null); }}
         detail={detail === "how" ? <HowItWorks /> : detail === "calculation" && located ? <Calculation item={selected} now={now} /> : null}
-        small={small} timeDial={timeDial}
-        sound={sound} still={still} old={old} onSound={() => { changeSound(!sound); if (!sound) snd.press(); }} onStill={toggle(setStill)} onOld={toggle(setOld)}
-        onPlay={startDemo} onHow={() => openDetail("how")} />
+        small={small} settings={settings} onHow={() => openDetail("how")} />
+      {!small && <div id="keys">{settings}</div>}
+      {!small && selected && !inDemo && <div id="band">{timeDial}</div>}
 
       {selected && !inDemo && (
-        <ObjectCard ref={card} hidden={small && panel !== null} timeDial={small && timeDial} item={selected} now={now} ground={ground} canFly={!!globe && !!selected.fall?.track.length}
+        <ObjectCard ref={card} hidden={small ? panel !== null : reading} timeDial={small && timeDial} item={selected} now={now} ground={ground} canFly={!!globe && !!selected.fall?.track.length}
           onClose={() => { deselect(); }} onCalculation={() => openDetail("calculation")}
           onView={() => { snd.swing(); setGround(!ground); }} />
       )}

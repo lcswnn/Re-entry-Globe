@@ -1,8 +1,11 @@
 // The outline Earth, the objects around it, their paths and the camera.
 import * as THREE from "three";
+import { Line2 } from "three/addons/lines/Line2.js";
+import { LineGeometry } from "three/addons/lines/LineGeometry.js";
+import { LineMaterial } from "three/addons/lines/LineMaterial.js";
 import { mesh } from "topojson-client";
 import atlas from "world-atlas/countries-50m.json";
-import type { Airspaces } from "./airspaces";
+import { type Airspaces, levelsAlong } from "./airspaces";
 import { type Body, type Dot, type Glow, type Scene } from "./body";
 import { type HomeView, type View, dragHome, dragOrbit, sideOn } from "./camera";
 import { type LonLat, vec } from "./orbit";
@@ -17,14 +20,30 @@ const AMBER = new THREE.Color("#ffbe3d");
 const HOT = new THREE.Color("#ff8357");
 const BLUE = new THREE.Color("#1337a5");
 const DEEP = new THREE.Color("#0f2d92");
+const LEVELS = [LINE, AMBER, HOT];
 const BODY = 0.0125; // drawn size: heights are true to life, but at true size an object would be far too small to see
 const CLOSE = 0.455; // camera distance that shows an object about 80 pixels wide on a laptop
 const GLIDE = { far: 0.9, near: 0.45 }; // seconds a thrown Earth keeps going, whole and close up
 const LIFT = 0.002; // keeps paths and plumb lines just clear of the ground
 
+/** A four-pointed star, like the ones on 1950s signs and clocks. */
+function starburst(): THREE.Texture {
+  const c = document.createElement("canvas");
+  c.width = c.height = 96;
+  const x = c.getContext("2d")!;
+  x.translate(48, 48);
+  x.fillStyle = "#fff";
+  x.beginPath();
+  x.moveTo(0, -47);
+  for (const [px, py] of [[36, 0], [0, 47], [-36, 0], [0, -47]]) x.quadraticCurveTo(0, 0, px, py);
+  x.arc(0, 0, 11, 0, 7);
+  x.fill();
+  return new THREE.CanvasTexture(c);
+}
+
 const V = (lon: number, lat: number, r = 1) => new THREE.Vector3(...vec(lon, lat)).multiplyScalar(r);
 
-interface Parts { body: THREE.Group; dot: THREE.Points; drop: THREE.LineSegments }
+interface Parts { body: THREE.Group; dot: THREE.Points<THREE.BufferGeometry, THREE.PointsMaterial>; drop: THREE.LineSegments }
 export interface Marker { body: Body; group: THREE.Group; parts: Parts; ms: number }
 export type Mode = "home" | "object" | "ground";
 
@@ -33,6 +52,11 @@ export class Globe {
   mode: Mode = "home";
   pulse: { group: THREE.Group; waves: THREE.Line<THREE.BufferGeometry, THREE.LineBasicMaterial>[]; point: THREE.Vector3 } | null = null;
 
+  private star = starburst();
+  private hinted = new THREE.Group();
+  private flight: THREE.Points | null = null; // the last lap through the air, above the bold one on the ground
+  private lapSpots: THREE.Vector3[] = [];
+  private lapAt: THREE.Vector3 | null = null;
   private still = false;
   private shift = { x: 0, y: 0 };
   private picked?: (id: string) => void;
@@ -57,13 +81,15 @@ export class Globe {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
     this.renderer.setClearColor(BLUE);
-    this.scene.add(this.selection);
+    this.scene.add(this.selection, this.hinted);
     this.bindInput();
   }
 
   dispose() {
     this.unbind.abort();
     this.clearSelection();
+    this.hint(null);
+    this.star.dispose();
     this.renderer.dispose();
   }
 
@@ -156,7 +182,10 @@ export class Globe {
       const group = new THREE.Group();
       const parts: Parts = {
         body: this.model(body.shape),
-        dot: this.dots([0, 0, 0], LINE, 7),
+        dot: new THREE.Points(
+          new THREE.BufferGeometry().setAttribute("position", new THREE.Float32BufferAttribute([0, 0, 0], 3)),
+          new THREE.PointsMaterial({ map: this.star, size: 26, sizeAttenuation: false, transparent: true, depthWrite: false }),
+        ),
         // A plumb line to the ground, so it is clear what the object is above.
         drop: this.lines([0, 0, 0, 0, -1, 0, -0.004, -1, 0, 0.004, -1, 0, 0, -1, -0.004, 0, -1, 0.004], 0.8),
       };
@@ -164,6 +193,7 @@ export class Globe {
       this.scene.add(group);
       this.markers.set(body.id, { body, group, parts, ms });
     }
+    this.markers.get(body.id)!.parts.dot.material.color.copy(LEVELS[body.level ?? 0]);
     this.place(body.id, ms);
   }
   remove(id: string) {
@@ -217,28 +247,58 @@ export class Globe {
   clearSelection() {
     this.dispose3d(this.selection);
     this.selection.clear();
-    this.pulse = null;
+    this.pulse = this.flight = this.lapAt = null;
+    this.lapSpots = [];
   }
   select(scene: Scene, airspaces: Airspaces | null) {
     this.clearSelection();
-    this.dotted(scene.dots);
-    if (scene.ribbon.length > 1) this.track(scene.ribbon);
-    for (const { id, level } of scene.lit) {
-      const p = (airspaces?.dots(id) ?? []).flatMap(([lon, lat]) => [...V(lon, lat, 1.001)]);
-      this.selection.add(this.dots(p, level === 2 ? HOT : AMBER, 2.5));
-    }
+    const flight = this.dotted(scene.dots);
+    if (scene.likeliest.length) this.flight = flight;
+    if (scene.ribbon.length > 1) this.track(scene, airspaces);
     if (scene.pulse) this.addPulse(...scene.pulse);
   }
-  dotted(dots: Dot[]) {
+  dotted(dots: Dot[], into = this.selection) {
     const p = dots.flatMap(({ lon, lat, height }) => [...V(lon, lat, 1 + Math.max(LIFT, height))]);
-    this.selection.add(this.dots(p, LINE, 2.5));
+    const points = this.dots(p, LINE, 2.5);
+    into.add(points);
+    return points;
   }
-  // Everywhere it could come down, as a thin track like the ones agencies publish: faint at the
-  // edges of the window, clear where a fall is likelier.
-  private track(glow: Glow[]) {
-    const g = new THREE.BufferGeometry().setFromPoints(glow.map(({ lon, lat }) => V(lon, lat, 1.0015)));
-    g.setAttribute("color", new THREE.Float32BufferAttribute(glow.flatMap(({ weight }) => [1, 1, 1, 0.08 + 0.72 * weight ** 2]), 4));
+  /** Shows a path in passing, such as while the mouse is over its object in the list. */
+  hint(dots: Dot[] | null) {
+    this.dispose3d(this.hinted);
+    this.hinted.clear();
+    if (dots) this.dotted(dots, this.hinted);
+  }
+  // Everywhere it could come down, as thin lines like the maps that agencies publish, with one lap drawn bold:
+  // the one around the likeliest moment, coloured where it runs over an airspace at a level.
+  private track({ ribbon, likeliest, lit, laps }: Scene, airspaces: Airspaces | null) {
+    const at = ({ lon, lat }: Glow, r: number) => V(lon, lat, r);
+    const g = new THREE.BufferGeometry().setFromPoints(ribbon.map((p) => at(p, 1.0015)));
+    g.setAttribute("color", new THREE.Float32BufferAttribute(ribbon.flatMap(({ weight }) => [1, 1, 1, 0.1 + 0.35 * weight]), 4));
     this.selection.add(new THREE.Line(g, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false })));
+    if (likeliest.length < 2) return;
+    const levels = airspaces ? levelsAlong(likeliest, lit, airspaces) : [];
+    const bold = new LineGeometry();
+    bold.setPositions(likeliest.flatMap((p) => [...at(p, 1.002)]));
+    bold.setColors(likeliest.flatMap((_, i) => [...LEVELS[levels[i] ?? 0]]));
+    this.selection.add(new Line2(bold, new LineMaterial({ vertexColors: true, linewidth: 3 })));
+    if (laps > 1) this.lapSpots = likeliest.filter((_, i) => i % 12 === 0).map((p) => at(p, 1.002)); // every 3 minutes
+  }
+  /** A place on the likeliest lap to write beside: in view, inside the clear part of the screen and off the line to the card. It stays put while it can. Null while the pulse is in view, as its label says the same. */
+  lapSpot(clear: { left: number; right: number; top: number; bottom: number }): THREE.Vector3 | null {
+    const pulse = this.pulse && this.project(this.pulse.point);
+    if (pulse?.visible && pulse.x > clear.left && pulse.x < clear.right && pulse.y > clear.top && pulse.y < clear.bottom) return null;
+    const object = this.focus && this.project(this.focus.group.position);
+    const middle = [(clear.left + clear.right) / 2, (clear.top + clear.bottom) / 2];
+    const off = (p: THREE.Vector3) => {
+      const s = this.project(p);
+      if (!s.visible || s.x < clear.left || s.x > clear.right || s.y < clear.top || s.y > clear.bottom) return Infinity;
+      if (object && s.y > object.y - 80 && s.y < object.y + 40) return Infinity;
+      return Math.hypot(s.x - middle[0], s.y - middle[1]);
+    };
+    if (this.lapAt && off(this.lapAt) < Infinity) return this.lapAt;
+    const best = this.lapSpots.map((p) => [off(p), p] as const).sort((a, b) => a[0] - b[0])[0];
+    return (this.lapAt = best && best[0] < Infinity ? best[1] : null);
   }
   addPulse(lon: number, lat: number) {
     const g = new THREE.Group();
@@ -405,6 +465,8 @@ export class Globe {
       parts.body.visible = on;
       parts.dot.visible = !on;
     }
+    // From far off the two would only thicken each other.
+    if (this.flight) this.flight.visible = this.mode === "object" && cam.position.distanceTo(this.target) < 1;
     // The pulse looks the same size from anywhere near it, and shrinks with the Earth from further out.
     this.pulse?.group.scale.setScalar(Math.min(1, cam.position.distanceTo(this.pulse.point) / 1.3));
     this.pulse?.waves.forEach((r, i) => {

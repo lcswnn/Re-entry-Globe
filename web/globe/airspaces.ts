@@ -1,12 +1,11 @@
-// Dots that fill an airspace, used to light it up on the globe.
-import type { LonLat } from "./orbit";
+// Which airspace a place is in, and the levels along a path.
+import type { Level } from "@/lib/types";
+import type { Glow } from "./body";
 
 type Ring = number[][];
 interface Collection {
-  features: { properties: { id: string }; geometry: { coordinates: Ring[][] } }[];
+  features: { properties: { id: string; area_km2: number }; geometry: { coordinates: Ring[][] } }[];
 }
-
-const POINTS = 90000; // spread evenly over the whole Earth
 
 function inside(x: number, y: number, ring: Ring): boolean {
   let hit = false;
@@ -18,33 +17,26 @@ function inside(x: number, y: number, ring: Ring): boolean {
 }
 
 export class Airspaces {
-  private shapes: Map<string, Ring[][]>;
-  private made = new Map<string, LonLat[]>();
+  private parts: { id: string; rings: Ring[]; west: number; east: number; south: number; north: number }[];
 
   constructor(data: Collection) {
-    this.shapes = new Map(data.features.map((f) => [f.properties.id, f.geometry.coordinates]));
+    // Smallest first, as in the predictor's airspace.py: where airspaces overlap, the smallest counts.
+    this.parts = data.features.toSorted((a, b) => a.properties.area_km2 - b.properties.area_km2).flatMap((f) =>
+      f.geometry.coordinates.map((rings) => {
+        const lons = rings[0].map((p) => p[0]), lats = rings[0].map((p) => p[1]);
+        return { id: f.properties.id, rings, west: Math.min(...lons), east: Math.max(...lons), south: Math.min(...lats), north: Math.max(...lats) };
+      }));
   }
 
-  dots(id: string): LonLat[] {
-    let dots = this.made.get(id);
-    if (!dots) this.made.set(id, (dots = this.fill(this.shapes.get(id) ?? [])));
-    return dots;
+  /** The airspace over a place, or null. */
+  at(lon: number, lat: number): string | null {
+    return this.parts.find(({ rings: [outer, ...holes], west, east, south, north }) =>
+      lon >= west && lon <= east && lat >= south && lat <= north && inside(lon, lat, outer) && !holes.some((h) => inside(lon, lat, h)))?.id ?? null;
   }
+}
 
-  private fill(polygons: Ring[][]): LonLat[] {
-    return polygons.flatMap(([outer, ...holes]) => {
-      const lons = outer.map((p) => p[0]), lats = outer.map((p) => p[1]);
-      const west = Math.min(...lons), east = Math.max(...lons);
-      // Points run from north to south, so only a slice of them can be in range.
-      const index = (lat: number) => ((1 - Math.sin((lat * Math.PI) / 180)) / 2) * POINTS;
-      const found: LonLat[] = [];
-      for (let i = Math.max(0, Math.floor(index(Math.max(...lats)))); i < Math.min(POINTS, index(Math.min(...lats))); i++) {
-        const lon = ((((i * 137.50776405) % 360) + 360) % 360) - 180;
-        if (lon < west || lon > east) continue;
-        const lat = (Math.asin(1 - (2 * (i + 0.5)) / POINTS) * 180) / Math.PI;
-        if (inside(lon, lat, outer) && !holes.some((h) => inside(lon, lat, h))) found.push([lon, lat]);
-      }
-      return found;
-    });
-  }
+/** The level of the airspace under each point of the possible path. */
+export function levelsAlong(path: Glow[], lit: { id: string; level: Level }[], airspaces: Airspaces): Level[] {
+  const levels = new Map(lit.map((l) => [l.id, l.level]));
+  return path.map(({ lon, lat }) => (levels.size && levels.get(airspaces.at(lon, lat) ?? "")) || 0);
 }

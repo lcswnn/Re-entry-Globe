@@ -70,6 +70,19 @@ test("scene for an object that can be placed", () => {
   expect(s.dots[0].height * 6378.137).toBeCloseTo(129, 0);
 });
 
+test("one lap around the likeliest moment is singled out, among all it could make", () => {
+  const s = scene(falling, NOW);
+  // The path moves 1° every 4 minutes, and passes 30° at the likeliest moment; a lap takes about 89 minutes.
+  const lons = s.likeliest.map((p) => p.lon);
+  expect(lons[0]).toBeCloseTo(30 - 44.4 / 4, 0);
+  expect(lons.at(-1)).toBeCloseTo(30 + 44.4 / 4, 0);
+  expect(s.laps).toBe(3); // 4 hours
+  // Late in the window there is less than half a lap before it.
+  const late = scene(falling, new Date(now + 110 * 60000));
+  expect(late.likeliest[0]).toEqual(late.ribbon[0]);
+  expect(late.laps).toBe(2);
+});
+
 test("moments already past are not part of the possible path", () => {
   const s = scene(falling, new Date(now + 60 * 60000));
   expect(s.ribbon[0].lon).toBeCloseTo(15, 0);
@@ -84,12 +97,12 @@ test("too early to say where: one lap, and no place at all", () => {
 
 test("overdue with no known place shows nothing on the map", () => {
   const s = scene(item({ marginH: 13, highInHours: -1 }), NOW);
-  expect(s).toEqual({ pulse: null, lit: [], ribbon: [], dots: [] });
+  expect(s).toEqual({ pulse: null, lit: [], ribbon: [], likeliest: [], laps: 0, dots: [] });
 });
 
 test("once the likeliest moment has passed, no spot or airspace is singled out", () => {
   const s = scene(falling, new Date(now + 3 * 3600_000));
-  expect(s).toMatchObject({ pulse: null, lit: [] });
+  expect(s).toMatchObject({ pulse: null, lit: [], likeliest: [], laps: 0 });
   expect(s.ribbon.length).toBeGreaterThan(100);
   expect(s.dots.every((d) => d.height > 80 / 6379)).toBe(true); // stays in orbit
 });

@@ -1,5 +1,5 @@
 "use client";
-// Lit pixels: glowing square dots, each 3 CSS pixels wide, sharp at any display density.
+// Lit pixels: glowing square dots, usually 3 CSS pixels wide, sharp at any display density.
 import { useEffect, useRef } from "react";
 import type { Level } from "@/lib/types";
 
@@ -12,7 +12,7 @@ const FONT: Record<string, string> = {
   6: "00110010001000011110100011000101110", 7: "11111000010001000100010000100001000", 8: "01110100011000101110100011000101110",
   9: "01110100011000101111000010001001100", "%": "11000110010001000100010001001100011", "<": "00010001000100010000010000010000010",
 };
-const COLORS = ["#f1f5ff", "#ffbe3d", "#ff8357"];
+export const COLORS = ["#f1f5ff", "#ffbe3d", "#ff8357"];
 const LEVEL_ROWS = [["000", "010", "000"], ["010", "111", "010"], ["111", "111", "111"]];
 
 function rowsFor(text: string): string[] {
@@ -20,9 +20,9 @@ function rowsFor(text: string): string[] {
     [...text].map((ch) => (ch === "." ? (j === 6 ? "1" : "0") : FONT[ch].slice(j * 5, j * 5 + 5))).join("0"));
 }
 
-function Pixels({ rows, level, label }: { rows: string[]; level: Level; label?: string }) {
+function Pixels({ rows, level, label, dot = 3 }: { rows: string[]; level: Level; label?: string; dot?: number }) {
   const ref = useRef<HTMLCanvasElement>(null);
-  const dot = 3, step = dot + 1, pad = 4;
+  const step = dot + 1, pad = 4;
   const w = rows[0].length * step + pad * 2, h = rows.length * step + pad * 2;
   const picture = rows.join("/");
   useEffect(() => {
@@ -37,10 +37,10 @@ function Pixels({ rows, level, label }: { rows: string[]; level: Level; label?: 
     picture.split("/").forEach((row, j) => [...row].forEach((v, i) => {
       if (v === "1") x.fillRect(pad + i * step, pad + j * step, dot, dot);
     }));
-  }, [picture, level, w, h, step]);
+  }, [picture, level, w, h, dot, step]);
   return <canvas ref={ref} style={{ width: w, height: h, flex: "none" }} {...(label ? { role: "img", "aria-label": label } : { "aria-hidden": true })} />;
 }
 
 /** Digits, %, ., < and the letters in OPEN and CLOSE. */
-export const PixelText = ({ text, level }: { text: string; level: Level }) => <Pixels rows={rowsFor(text)} level={level} label={text} />;
+export const PixelText = ({ text, level, dot }: { text: string; level: Level; dot?: number }) => <Pixels rows={rowsFor(text)} level={level} label={text} dot={dot} />;
 export const LevelMark = ({ level }: { level: Level }) => <span className="mark"><Pixels rows={LEVEL_ROWS[level]} level={level} /></span>;

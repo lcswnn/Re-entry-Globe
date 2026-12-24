@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { card, enter, feedOf, iss, located, passed, pick, serve, usual } from "./helpers";
+import { card, enter, feedOf, iss, located, noSideways, passed, pick, serve, usual } from "./helpers";
 
 test("loading fills 12 sections, then offers POWER ON", async ({ page }) => {
   await serve(page);
@@ -311,17 +311,57 @@ test("a feed that never answers is given up on", async ({ page }) => {
   await expect(page.getByText("Live objects could not be loaded.")).toBeVisible();
 });
 
-test("the time dial needs an object first", async ({ page }) => {
+test("the time dial comes and goes with the selected object", async ({ page }) => {
   await enter(page);
   const dial = page.getByRole("slider", { name: "Move through time" });
-  const box = (await dial.boundingBox())!;
-  await page.mouse.move(box.x + 6, box.y + box.height / 2);
-  await page.mouse.down();
-  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 5 });
-  await page.mouse.up();
-  await expect(page.getByText("Pick an object first")).toBeVisible();
-  await expect(dial).toHaveValue("0");
+  await expect(dial).toHaveCount(0);
+  await pick(page, "SL-3 R/B");
+  await expect(dial).toBeVisible();
+  await expect(page.getByRole("img", { name: /Chart of when it is likely to fall/ })).toBeVisible();
+  await pick(page, "PEGASUS R/B"); // too early to say where, so there is nothing to chart
+  await expect(dial).toBeVisible();
+  await expect(page.getByRole("img", { name: /Chart of when/ })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(dial).toHaveCount(0);
 });
+
+test("dragging the marker to the likeliest moment on the chart gets there", async ({ page }) => {
+  await enter(page);
+  await pick(page, "SL-3 R/B");
+  const chart = (await page.getByRole("img", { name: /Chart of when/ }).boundingBox())!;
+  const y = chart.y + chart.height;
+  await page.mouse.move(chart.x, y);
+  await page.mouse.down();
+  await page.mouse.move(chart.x + chart.width * 0.75, y, { steps: 5 }); // 6 of the 8 hours until the window closes
+  await page.mouse.up();
+  const value = async () => Number(await page.getByRole("slider", { name: "Move through time" }).inputValue());
+  expect(await value()).toBeGreaterThan(985);
+  await page.mouse.move(chart.x + chart.width * 0.75, y);
+  await page.mouse.down();
+  await page.mouse.move(chart.x + chart.width * 0.375, y, { steps: 5 });
+  await page.mouse.up();
+  expect(Math.abs((await value()) - 500)).toBeLessThan(15);
+});
+
+for (const [width, height] of [[1610, 772], [1280, 720], [1024, 700]]) {
+  test(`nothing is cut off or overlaps at ${width} by ${height}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await enter(page);
+    await expect(page.locator("#terminal")).not.toHaveClass(/waking/);
+    const inView = async (...names: (string | RegExp)[]) => {
+      for (const name of names) await expect(page.getByRole("button", { name })).toBeInViewport({ ratio: 1 });
+    };
+    const settings = [/^Sound/, /^Reduce motion/, /^Old screen/];
+    await inView("Play Demo", "How it works", "Show objects designed to burn up", ...settings);
+    await pick(page, "SL-3 R/B");
+    await inView("Play Demo", "Whole Earth view", "Close card", ...settings);
+    const boxes = await Promise.all(["#left", "#band", "#card", "#keys"].map(async (s) => (await page.locator(s).boundingBox())!));
+    boxes.forEach((a, i) => boxes.slice(i + 1).forEach((b) => {
+      expect(a.x + a.width <= b.x || b.x + b.width <= a.x || a.y + a.height <= b.y || b.y + b.height <= a.y).toBe(true);
+    }));
+    await noSideways(page);
+  });
+}
 
 test("the time dial ends on the pulse", async ({ page }) => {
   await enter(page);
@@ -341,7 +381,7 @@ test("the calculation lists the runs and each airspace's share", async ({ page }
   await expect(right).toContainText("4,000");
   await expect(right.getByRole("row", { name: /Tahiti/ })).toContainText("2.1%");
   await right.getByRole("button", { name: "Back" }).click();
-  await expect(right.getByRole("button", { name: "Play Demo" })).toBeVisible();
+  await expect(card(page)).toBeVisible();
 });
 
 test("How it works covers method, accuracy, sources and licences", async ({ page }) => {

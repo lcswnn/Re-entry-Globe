@@ -1,6 +1,6 @@
 // Turns an item into what the globe draws: where it is at any moment, and the scene around it when selected.
 import type { Fall, Item, Level, OrbitData } from "@/lib/types";
-import { chancesNow, levelOver, stage } from "@/lib/view";
+import { chancesNow, headline, levelOver, stage } from "@/lib/view";
 import { EARTH_RADIUS, type LonLat, between, heightAt, periodMs, positionAt } from "./orbit";
 
 const MINUTE = 60_000;
@@ -16,11 +16,13 @@ export interface Body extends Course {
   name: string;
   shape: "stage" | "satellite" | "iss";
   landsAt: number | null; // when it reaches the ground, if that is being drawn
+  level?: Level; // colours its star
 }
 
 export interface Dot { lon: number; lat: number; height: number } // height in Earth radii
 export interface Glow { lon: number; lat: number; weight: number } // weight: 1 where a fall is likeliest
-export interface Scene { dots: Dot[]; ribbon: Glow[]; lit: { id: string; level: Level }[]; pulse: LonLat | null }
+/** ribbon: everywhere it could come down. likeliest: the lap of it around the likeliest moment. laps: how many laps the ribbon makes. */
+export interface Scene { dots: Dot[]; ribbon: Glow[]; likeliest: Glow[]; laps: number; lit: { id: string; level: Level }[]; pulse: LonLat | null }
 
 /** The course through time-ordered [time, lon, lat, km up] rows, staying at either end beyond them, and down to the ground at landsAt. */
 export function follow(rows: Fall["track"], landsAt: number): Course {
@@ -56,7 +58,8 @@ export function bodyOf(item: Item, now: Date): Body {
   }
   const landsAt = Date.parse(fall.nominalAt);
   if (!fall.track.length || landsAt <= now.getTime()) return { ...base, ...orbiting, landsAt: null };
-  return { ...base, ...follow(fall.track, landsAt), landsAt };
+  const top = stage(item, now) === "located" ? headline(chancesNow(fall, now)) : undefined;
+  return { ...base, ...follow(fall.track, landsAt), landsAt, level: top ? levelOver(top) : 0 };
 }
 
 /** Where the time dial ends: the most likely fall, or one lap for an object with no fall to show. */
@@ -76,17 +79,19 @@ export function dotted(course: Course, from: number, to: number): Dot[] {
   });
 }
 
-const NOTHING: Scene = { dots: [], ribbon: [], lit: [], pulse: null };
+/** One lap from now, along its orbit. */
+export const lap = (item: Item, now: Date) => dotted(inOrbit(item.orbit), now.getTime(), now.getTime() + periodMs(item.orbit));
+
+const NOTHING: Scene = { dots: [], ribbon: [], likeliest: [], laps: 0, lit: [], pulse: null };
 
 export function scene(item: Item, now: Date): Scene {
   const { fall } = item;
   const s = stage(item, now);
-  const lap = () => dotted(inOrbit(item.orbit), now.getTime(), now.getTime() + periodMs(item.orbit));
-  if (!fall || s === "too_early") return { ...NOTHING, dots: lap() };
+  if (!fall || s === "too_early") return { ...NOTHING, dots: lap(item, now) };
   if (!fall.track.length) return NOTHING;
 
   const lands = Date.parse(fall.nominalAt);
-  const placed: Scene = s === "passed" ? { ...NOTHING, dots: lap() } : {
+  const placed: Scene = s === "passed" ? { ...NOTHING, dots: lap(item, now) } : {
     ...NOTHING,
     dots: dotted(follow(fall.track, lands), Math.max(Date.parse(fall.track[0][0]), lands - FINAL_LAP), lands),
     pulse: [fall.lon, fall.lat],
@@ -106,5 +111,12 @@ export function scene(item: Item, now: Date): Scene {
   });
   if (s === "passed") return { ...placed, ribbon };
   const lit = chancesNow(fall, now).map((c) => ({ id: c.id, level: levelOver(c) })).filter((c) => c.level > 0);
-  return { ...placed, ribbon, lit };
+  const period = periodMs(item.orbit);
+  const start = Date.parse(ahead[0]?.[0] ?? fall.nominalAt);
+  const minute = (ms: number) => Math.max(0, Math.round(((ms - start) / MINUTE) * FILL));
+  return {
+    ...placed, ribbon, lit,
+    likeliest: ribbon.slice(minute(lands - period / 2), minute(lands + period / 2) + 1),
+    laps: Math.ceil((Date.parse(fall.highAt) - start) / period),
+  };
 }

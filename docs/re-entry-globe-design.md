@@ -24,10 +24,10 @@ Re-entry Globe is a public website, styled as a 1950s/60s retro-futuristic termi
 | Power button | The flat POWER ON button after loading; it opens the terminal and turns sound on | power switch, splash screen |
 | Screen button | Any control: flat, outlined, fills white when pressed, plays a soft digital key sound | switch, knob, toggle hardware |
 | Lit pixels | Status indicators made of glowing square dots, about 2 to 3 pixels wide, scaled to the display | lamp, light, bulb |
-| Time dial | A flat time scale with a draggable marker that moves the globe through the window | knob, 3D dial |
+| Time dial | A flat time scale with a draggable marker that moves the globe through the window, under a chart of when the fall is likely | knob, 3D dial |
 | Left bar | The panel with filters, the object list and related buttons | sidebar, menu |
-| Right bar | The panel with Play Demo, settings and extra features | settings page |
-| Object card | The card over a selected object with its description and stats | popup, tooltip |
+| Right bar | The panel for longer reading: the calculation and How it works. On phones, the settings too | settings page |
+| Object card | The card at the right with a selected object's description and stats | popup, tooltip |
 | Radar pulse | The pulsing radar-style circle at the most likely landing spot, labelled with its error margin | impact point, target |
 | Play Demo | The click-through story of the 2022 fall, on the same globe | replay mode, tour, film |
 | Teletype message | A short demo message summarising a real bulletin, closure or report, with time and source | transcript, radio chatter, quote |
@@ -62,10 +62,16 @@ Links straight to an object or to the demo skip the POWER ON step and open with 
 - **Height lines:** faint contours of land heights and sea depths, like a topographic map. Real NOAA data, simplified; decoration only. Fainter than borders, so they are not mistaken for them.
 - **Turning the Earth:** it follows the finger or mouse. Let go while moving and it spins on at that speed, then slows to a stop within about 3 seconds; a harder flick spins it further. Touching it stops it. No spin with reduced motion.
 - **POWER ON:** a bright line crosses the screen and opens into the globe, then the header, panels and labels come in one at a time, ending with a short "logged in" chime. About 2 seconds. Skipped with reduced motion.
-- **Centre:** the globe.
-- **Left bar:** filters, object list, related buttons. Starlinks are hidden behind a "burns up" filter.
-- **Right bar:** Play Demo, settings (including sound and reduced motion), time dial, "Is it near me?" and How it works.
-- **Time dial with nothing selected:** the marker stays put and a pop-up pointing at it says to pick an object first.
+- **Layout on a computer** (reworked on 23 December 2026, when the owner asked for a cleaner, more useful and more retro-futuristic page):
+  - **Centre:** the globe.
+  - Objects are four-pointed stars in their level's colour. Pointing at one in the list draws its next lap.
+  - **Left bar:** filters and the object list, grouped into those with a place, "Too early to say where" and "Also in orbit". Each row shows its window in lit pixels on one shared scale from now to 30 days, stretched so that the next hours have room. Starlinks are hidden behind a switch, and have no names on the globe.
+  - **Top right:** How it works, and Play Demo as the only filled action.
+  - **Bottom right:** the settings as small switches, with a lit pixel for on.
+  - **Object card:** at the right. The calculation and How it works take its place, and Back returns to it.
+  - **Time dial:** under the globe, only while an object is selected. Lit pixels above it show how likely a fall is at each moment, in the colour of the airspace most of those falls are over. The marker stops at the likeliest moment, and the chart runs on until the window closes.
+  - Panels have the bulging sides of an old picture tube, in browsers that can draw them.
+  - "Is it near me?" has no place yet.
 - **Phones** (reworked on 23 December 2026 after the owner tried it on one):
   - The globe keeps the top of the screen. One sheet at a time lies over the bottom, and the globe centres itself in the space above it.
   - PLAY DEMO is always at the top right. EXIT DEMO takes its place during the demo.
@@ -75,12 +81,13 @@ Links straight to an object or to the demo skip the POWER ON step and open with 
 
 ### Selecting an object
 
-- An object card appears over it: what it is, estimated re-entry time, location, size, velocity and whatever else is available. Missing stats read "unknown"; estimates are marked as estimates.
+- An object card appears beside it: what it is, estimated re-entry time, location, size, velocity and whatever else is available. Missing stats read "unknown"; estimates are marked as estimates.
 - A dotted line shows its path.
 - The radar pulse marks the most likely spot with a label such as "most likely, ± 4 hours".
 - The whole possible path is a thin line, brighter where a fall is more likely, and shortens towards the pulse as the window shrinks. (Was a wide glow; changed on 23 December 2026 because it read as "it can land anywhere". Agencies draw thin tracks too.)
 - The card shows OPEN or CLOSE in lit pixels, with a "show the calculation" button that opens the working in the right bar. This was stated as an assumption and not contradicted.
-- The path, pulse and glow appear only for the selected object.
+- The lap around the likeliest moment is drawn bold, in the level's colour where it runs over an airspace at watch or high level, and labelled "Likeliest of 6 laps" with the live count. The other laps stay thin and faint, as on the maps that the Aerospace Corporation and EU SST publish. (Until 23 December 2026 whole airspaces were filled, and then a strip along every lap; both looked as if the object could land anywhere.)
+- The path, pulse and glow appear only for the selected object, apart from the lap drawn while pointing at one in the list.
 - The camera locks onto the object and looks at it from almost side-on. The horizon must be visible, and the view must stay far enough out to show country outlines (about 2,000 km top to bottom, on 23 December 2026). A "See landing zone" button moves the camera to the radar pulse.
 - A square frames the selected object. The object is drawn at its true height above the ground, and about 80 pixels wide on a laptop. It is still far larger than true size, or it could not be seen.
 
@@ -233,10 +240,10 @@ At roughly 7 to 8 km per second, a 10-minute error moves the spot by more than 4
 - **Style:** 1950s/60s mission control as an on-screen terminal, as described above.
 - **Demo format:** click-through steps, with the visitor's call at the end, then the reveal.
 - **Sound:** loading is silent; POWER ON starts it.
-- **Layout:** left bar, globe, right bar.
+- **Layout:** left bar, globe, object card.
 - **Flights:** live planes are shown; typical traffic is counted. The two are labelled separately.
 - **Cities:** plain odds with an everyday comparison, never in alarm colours, on the card and in the city search.
-- **Object details:** a card over the object, with a dotted path and radar pulse.
+- **Object details:** a card beside the object, with a dotted path and radar pulse.
 - **Extra features:** time dial, "Is it near me?" and How it works. A share card was offered and not chosen.
 - **Level colours:** white, amber and red-orange, in lit pixels.
 - **Launch:** three steps, below.

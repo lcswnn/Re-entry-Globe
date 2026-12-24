@@ -188,8 +188,6 @@ export const swing = () => {
   steps([110, 131, 147, 165, 196, 220, 262, 294, 262, 247, 220], { each: 0.05, peak: 0.05, at: 0.1, tail: 0.04 });
   steps([330, 440], { each: 0.05, peak: 0.13, at: 0.74, tail: 0.12 });
 };
-/** "Not like that": two short buzzes. */
-export const buzz = () => [0, 0.13].forEach((at) => tone({ from: 98, len: 0.06, attack: 0.015, peak: 0.35, at, type: "sawtooth", muffle: 900 }));
 /** The breaker closes, the tube hums as it warms up, a relay brings in each panel, and a chime says you are logged in. */
 export const power = () => {
   breaker();

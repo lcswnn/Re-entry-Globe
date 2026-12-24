@@ -49,14 +49,15 @@ export function span(h: number): string {
   return h < 36 ? `${trim(h)} hours` : `${trim(h / 24)} days`;
 }
 
-export function timing(item: Item, now: Date): string {
-  if (item.kind === "iss") return "Not falling";
-  if (!item.fall) return "Designed to burn up";
-  if (stage(item, now) === "overdue") return "Expected to have fallen. Waiting for confirmation.";
+/** When it falls, and the margin if there is one. */
+export function countdown(item: Item, now: Date): [when: string, margin?: string] {
+  if (item.kind === "iss") return ["Not falling"];
+  if (!item.fall) return ["Designed to burn up"];
+  if (stage(item, now) === "overdue") return ["Expected to have fallen. Waiting for confirmation."];
   const left = (Date.parse(item.fall.nominalAt) - now.getTime()) / HOUR;
-  const margin = `± ${span(item.fall.marginH)}`;
-  return left > 0 ? `In ${span(left)}, ${margin}` : `Could be falling now, ${margin}`;
+  return [left > 0 ? `In ${span(left)}` : "Could be falling now", `± ${span(item.fall.marginH)}`];
 }
+export const timing = (item: Item, now: Date) => countdown(item, now).join(", ");
 
 /** Rounded down, so a figure never reads as a higher level than it is. */
 export function oneDecimalPct(p: number): string {

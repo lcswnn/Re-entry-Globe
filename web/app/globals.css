@@ -12,6 +12,9 @@
   --hot: #ff8357;
   --text: "Panel", "DIN Alternate", sans-serif;
   --gap: 20px;
+  --side: clamp(310px, 25vw, 372px); /* the width of whatever stands at either side of the globe */
+  --head: 74px;
+  --feet: 64px; /* what stands at the right stops above the settings */
 }
 * { box-sizing: border-box; margin: 0; -webkit-tap-highlight-color: transparent; }
 [hidden] { display: none !important; }
@@ -31,7 +34,7 @@ body {
 h1, h2, button, #loadtext { font-family: var(--text); font-weight: 400; }
 b { font-weight: 400; }
 h1, #loadtext, #on, #play, #demo h2, #demo .choice button { font-family: "Poster", var(--text); text-transform: uppercase; letter-spacing: .02em; }
-h1 { font-size: 28px; }
+h1 { font-size: 32px; line-height: 1; }
 h2 { font-size: 19px; margin-bottom: 10px; }
 a { color: inherit; text-underline-offset: 3px; }
 :focus-visible { outline: 2px solid var(--amber); outline-offset: 3px; }
@@ -57,66 +60,143 @@ button.plain { border-color: transparent; background: none; text-decoration: und
 
 #top {
   position: fixed; top: 0; left: 0; right: 0; z-index: 3;
-  display: flex; align-items: baseline; gap: 24px;
-  padding: 18px var(--gap) 0; pointer-events: none;
+  display: flex; align-items: baseline; gap: 22px;
+  padding: 18px var(--gap) 0 calc(var(--gap) + 4px); pointer-events: none;
 }
 #clock { font-variant-numeric: tabular-nums; }
-#tag { margin-left: auto; color: var(--soft); }
+#tag { color: var(--soft); }
 #tag.stale { color: var(--amber); }
+#actions { position: relative; margin-left: auto; display: flex; gap: 10px; }
+#actions button { pointer-events: auto; }
+#actions p { position: absolute; top: calc(100% + 12px); right: 4px; text-align: right; white-space: nowrap; font-size: 15px; color: var(--soft); }
 #flat { position: fixed; z-index: 1; top: 45%; left: 50%; translate: -50% 0; width: min(300px, 80vw); text-align: center; font-size: 18px; }
 
+/* Every frame has the bulging sides of an old picture tube, where the browser can draw them. */
+.panel, #card, #demo, #band { border: 2px solid var(--line); border-radius: 30px; }
+@supports (corner-shape: squircle) {
+  .panel, #card, #demo, #band { border-radius: 56px; corner-shape: superellipse(1.7); }
+}
+/* Scroll bars stay clear of the curved corners. */
+:is(.panel, #card, #demo)::-webkit-scrollbar, #list::-webkit-scrollbar { width: 12px; }
+:is(.panel, #card, #demo)::-webkit-scrollbar-track { margin-block: 44px; }
+:is(.panel, #card, #demo, #list)::-webkit-scrollbar-thumb { border: solid transparent; border-width: 0 8px 0 0; background: var(--soft) padding-box; }
 .panel {
-  position: fixed; z-index: 4; top: 60px; bottom: var(--gap); width: 284px;
-  padding: 18px;
+  position: fixed; z-index: 4; top: var(--head); bottom: var(--gap); width: var(--side);
+  padding: 20px;
   background: color-mix(in srgb, var(--blue) 90%, transparent);
-  border: 2px solid var(--line);
-  border-radius: 26px;
   overflow-y: auto;
-  scrollbar-width: thin; scrollbar-color: var(--soft) transparent;
 }
 #left { left: var(--gap); display: flex; flex-direction: column; }
-#right { right: var(--gap); }
-#right section { margin-top: 22px; padding-top: 18px; border-top: 1px solid var(--soft); }
-#right #how { width: 100%; margin-top: 22px; }
-#play { width: 100%; padding-top: 13px; padding-bottom: 7px; } /* capitals sit high in this font */
-.hint { margin-top: 10px; color: var(--soft); font-size: 15px; }
+#right { right: var(--gap); bottom: var(--feet); padding: 24px; }
+#play { padding-top: 13px; padding-bottom: 7px; } /* capitals sit high in this font */
 
+#left { --margins: 98px; } /* the column for times and margins, with its gap */
 .filters { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
 .filters button { padding: 6px 11px; min-height: 34px; font-size: 14px; }
+
+/* The list. Each row's window is drawn on the same scale of time, whose marks stand once above them all. */
+.marks { position: relative; height: 18px; margin: 0 calc(8px + var(--margins)) 0 8px; font-size: 12px; line-height: 1; color: var(--soft); }
+.marks span { position: absolute; translate: -50% 0; white-space: nowrap; }
+.marks span:first-child { translate: 0 0; }
 #list { list-style: none; padding: 0; margin-bottom: 14px; }
-#list li + li { border-top: 1px solid color-mix(in srgb, var(--soft) 55%, transparent); }
+#list li:not(.group) + li:not(.group) { border-top: 1px solid color-mix(in srgb, var(--soft) 40%, transparent); }
+#list .group { padding: 12px 8px 2px; font-size: 14px; color: var(--soft); }
 #list button {
-  display: grid; grid-template-columns: 18px 1fr; column-gap: 10px; align-items: start;
-  width: 100%; text-align: left; border: 0; border-radius: 10px; padding: 11px 8px;
+  position: relative; display: block;
+  width: 100%; text-align: left; border: 0; border-radius: 10px; padding: 9px 8px;
   background: none; font: 400 15px/1.3 var(--text);
 }
 #list button:hover { background: var(--deep); }
 #list button[aria-pressed="true"] { background: var(--deep); color: var(--line); box-shadow: inset 0 0 0 2px var(--line); }
-#list b { display: block; font-size: 18px; }
+#list b { font-size: 17px; line-height: 1.25; }
+#list .mark { position: absolute; left: 6px; top: 7px; }
+.facts { display: grid; grid-template-columns: 1fr calc(var(--margins) - 8px); column-gap: 8px; align-items: baseline; }
+.facts b, .facts .where { padding-left: 26px; }
+.facts :is(.when, .margin) { grid-column: 2; text-align: right; font-variant-numeric: tabular-nums; }
+.facts .when { grid-row: 1; }
+.facts .where { grid-area: 2 / 1 / 3 / 3; font-size: 14px; }
+.facts .margin { grid-row: 3; font-size: 14px; color: var(--soft); }
+.facts.plain { grid-template-columns: 1fr; }
+.facts.plain .when { grid-area: 2 / 1; padding-left: 26px; text-align: left; font-size: 14px; color: var(--soft); }
+.window {
+  --lit: var(--line);
+  grid-area: 3 / 1; align-self: center; position: relative; height: 11px;
+  background: repeating-linear-gradient(90deg, color-mix(in srgb, var(--soft) 45%, transparent) 0 1px, transparent 1px 8px) 0 5px / 100% 1px no-repeat;
+}
+.window.level1 { --lit: var(--amber); }
+.window.level2 { --lit: var(--hot); }
+.window i { position: absolute; }
+.window i:first-child {
+  left: var(--from); width: max(7px, calc(var(--to) - var(--from))); top: 2px; height: 7px;
+  background: repeating-linear-gradient(90deg, var(--lit) 0 3px, transparent 3px 4px);
+  mask: linear-gradient(#000 0 3px, transparent 3px 4px, #000 4px);
+}
+.window i:last-child { left: var(--best); top: -1px; width: 5px; height: 13px; margin-left: -2px; background: var(--lit); box-shadow: 0 0 0 2px var(--blue), 0 0 8px 2px var(--lit); }
+@media (min-width: 1001px) {
+  /* The list scrolls by itself, so the notes and buttons under it are never cut off. */
+  #left { overflow: hidden; }
+  #left #list { flex: 0 1 auto; min-height: 90px; padding-bottom: 16px; overflow-y: auto; mask: linear-gradient(#000 calc(100% - 18px), transparent); }
+}
 .mark canvas { display: block; margin: 2px -2px; }
 .empty { margin-bottom: 14px; font-size: 15px; }
 #left > * { flex: none; }
-#burn { margin-top: auto; line-height: 1.5; }
-#home { margin-top: 8px; }
+#left .foot { margin-top: auto; }
+.foot .note { font-size: 14px; color: var(--soft); }
+.foot button { display: block; width: 100%; margin-top: 10px; font-size: 15px; }
 
-/* Time dial: flat scale with a square marker */
+/* Settings, in the corner. */
+#keys { position: fixed; z-index: 4; right: var(--gap); bottom: var(--gap); width: var(--side); }
+#keys .settings { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 8px; }
+/* A switch: a lit pixel for on, an empty one for off. */
+#keys button, .foot #burn {
+  display: flex; align-items: center; gap: 7px; width: auto; min-height: 32px; margin: 0; padding: 0 2px;
+  border: 0; border-radius: 4px; background: none; color: var(--line); font-size: 13px; text-shadow: inherit; white-space: nowrap;
+}
+:is(#keys button, #burn):hover { text-decoration: underline; text-underline-offset: 4px; }
+#keys i, #burn i { flex: none; width: 9px; height: 9px; border: 1px solid var(--line); }
+:is(#keys button, #burn)[aria-pressed="true"] i { background: var(--line); box-shadow: 0 0 7px var(--line); }
+@media (max-width: 1350px) and (min-width: 1001px) { :root { --feet: 92px; } .marks span:nth-child(5) { display: none; } #keys .settings { justify-content: flex-start; gap: 0 18px; } }
+
+/* Time dial: a flat scale with a square marker */
 #dial { appearance: none; width: 100%; height: 30px; background: none; cursor: ew-resize; display: block; }
 #dial::-webkit-slider-runnable-track { height: 2px; background: var(--line); }
 #dial::-moz-range-track { height: 2px; background: var(--line); }
 #dial::-webkit-slider-thumb { appearance: none; width: 10px; height: 26px; margin-top: -12px; background: var(--line); border: 0; border-radius: 0; }
 #dial::-moz-range-thumb { width: 10px; height: 26px; background: var(--line); border: 0; border-radius: 0; }
-#dial[aria-disabled="true"] { opacity: .45; cursor: default; }
-.dialbox { position: relative; }
-#dialhint {
-  position: absolute; z-index: 1; left: 0; right: 0; margin-top: 2px; padding: 11px 14px;
-  background: var(--line); color: var(--blue); border-radius: 0 12px 12px; font-size: 16px; line-height: 1.3; text-shadow: none;
-}
-#dialhint:empty { display: none; }
-/* Pointer aimed at the dial's marker, which rests at the left end. */
-#dialhint::before { content: ""; position: absolute; left: 0; top: -13px; border: solid transparent; border-width: 0 10px 14px 0; border-bottom-color: var(--line); }
-.scale { height: 8px; margin: -6px 5px 10px; background: repeating-linear-gradient(90deg, var(--soft) 0 1px, transparent 1px calc((100% - 1px) / 16)); }
 output { display: block; font-size: 15px; }
 output span { display: block; }
+
+/* On a computer it stands under the globe, below a chart of when the fall is likely. */
+#band {
+  position: fixed; z-index: 4; left: calc(var(--gap) + var(--side) + 18px); right: calc(var(--gap) + var(--side) + 18px); bottom: var(--gap);
+  max-width: 860px; margin: 0 auto; padding: 16px 28px 14px;
+  background: color-mix(in srgb, var(--blue) 90%, transparent);
+}
+#band .dialbox { container-type: inline-size; display: grid; grid-template-columns: auto auto 1fr; gap: 0 20px; align-items: baseline; }
+#band h2 { margin: 0; }
+#band .key { font-size: 14px; color: var(--soft); }
+@container (max-width: 716px) { #band .key { grid-column: 1 / 4; order: 1; } }
+#band output { grid-area: 1 / 3; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0 14px; font-variant-numeric: tabular-nums; }
+#band output span { white-space: nowrap; }
+#band output span + span { color: var(--soft); }
+#band .scope { grid-column: 1 / 4; position: relative; margin-top: 8px; border-bottom: 2px solid color-mix(in srgb, var(--soft) 55%, transparent); }
+#band .scope canvas { display: block; width: 100%; }
+#band .lap { height: 26px; background: repeating-linear-gradient(90deg, var(--soft) 0 1px, transparent 1px calc((100% - 1px) / 16)) 0 100% / 100% 8px no-repeat; }
+/* The marker is a line down through the chart, with a block to hold at its foot. */
+#band #dial { position: absolute; left: -7px; bottom: -8px; width: calc(var(--reach) * 100% + 14px); height: calc(100% + 14px); }
+#band #dial::-webkit-slider-runnable-track { height: 100%; background: linear-gradient(var(--line), var(--line)) 7px calc(100% - 6px) / calc(100% - 14px) 2px no-repeat; }
+#band #dial::-moz-range-track { height: 100%; background: linear-gradient(var(--line), var(--line)) 7px calc(100% - 6px) / calc(100% - 14px) 2px no-repeat; }
+#band #dial::-webkit-slider-thumb {
+  width: 14px; height: 100%; margin: 0;
+  background: linear-gradient(var(--line), var(--line)) 50% 100% / 14px 14px no-repeat, linear-gradient(var(--line), var(--line)) 50% 0 / 2px 100% no-repeat;
+}
+#band #dial::-moz-range-thumb {
+  width: 14px; height: 100%;
+  background: linear-gradient(var(--line), var(--line)) 50% 100% / 14px 14px no-repeat, linear-gradient(var(--line), var(--line)) 50% 0 / 2px 100% no-repeat;
+}
+#band .ends { grid-column: 1 / 4; position: relative; height: 20px; margin-top: 9px; font-size: 14px; color: var(--soft); font-variant-numeric: tabular-nums; }
+#band .ends span { position: absolute; white-space: nowrap; }
+
 .settings { display: grid; gap: 8px; }
 
 #detail h2 { font-size: 19px; margin: 18px 0 8px; }
@@ -127,24 +207,25 @@ output span { display: block; }
 #detail td:last-child { text-align: right; padding-left: 10px; white-space: nowrap; }
 
 #card {
-  position: fixed; z-index: 5; left: 340px; top: 60px; width: 330px; padding: 16px 18px 18px;
-  background: var(--deep);
-  border: 2px solid var(--line); border-radius: 22px;
+  position: fixed; z-index: 5; right: var(--gap); top: var(--head); width: var(--side); max-height: calc(100vh - var(--head) - var(--feet)); padding: 20px 24px 18px;
+  background: color-mix(in srgb, var(--deep) 94%, transparent);
+  overflow-y: auto;
 }
 #card h2 { font-size: 21px; margin: 0 34px 4px 0; }
 #card > p { font-size: 15px; }
 #card dl > div { display: contents; }
 #card .state { margin-top: 10px; }
 #card .state b { color: var(--line); font-size: 17px; }
-#card dl { display: grid; grid-template-columns: auto 1fr; gap: 3px 14px; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--soft); font-size: 15px; }
+#card dl { display: grid; grid-template-columns: auto 1fr; gap: 1px 14px; margin-top: 12px; padding-top: 9px; border-top: 1px solid var(--soft); font-size: 15px; }
 #card dt { color: var(--soft); }
 #card dd { margin: 0; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
-#card .call { display: flex; align-items: center; gap: 14px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--soft); font-size: 15px; line-height: 1.25; }
+#card .call { margin-top: 10px; font-size: 15px; line-height: 1.3; }
+#card .call canvas { display: block; margin: 0 0 8px -4px; }
 #card .about { margin-top: 10px; }
 #card .row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 #card .row button { padding: 8px 12px; min-height: 36px; font-size: 15px; }
-#card .note { margin-top: 10px; font-size: 13px; color: var(--soft); }
-.close { position: absolute; top: 10px; right: 10px; width: 34px; min-height: 34px; padding: 0; font-size: 16px; }
+#card .note { margin-top: 8px; line-height: 1.3; font-size: 13px; color: var(--soft); }
+.close { position: absolute; top: 18px; right: 18px; width: 34px; min-height: 34px; padding: 0; font-size: 16px; }
 #leader { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 4; }
 #leader :is(path, rect) { fill: none; stroke: var(--line); stroke-width: 1.5; }
 #leader rect { stroke-width: 2; }
@@ -153,15 +234,14 @@ button.strong, button[aria-pressed="true"], button:active { text-shadow: none; }
 
 #labels span {
   position: fixed; left: 0; top: 0; z-index: 2; white-space: nowrap; font-size: 14px; pointer-events: none;
-  padding: 1px 6px; background: color-mix(in srgb, var(--blue) 72%, transparent);
+  padding: 1px 6px; text-shadow: 0 0 3px var(--deep), 0 0 6px var(--deep), 0 0 9px var(--deep);
 }
 #labels span.obj { pointer-events: auto; cursor: pointer; }
 
 #demo {
   position: fixed; z-index: 6; left: 50%; bottom: var(--gap); translate: -50% 0; width: min(760px, calc(100vw - 32px));
   max-height: 62vh; overflow-y: auto;
-  padding: 20px 24px; background: color-mix(in srgb, var(--deep) 94%, transparent);
-  border: 2px solid var(--line); border-radius: 26px;
+  padding: 22px 28px; background: color-mix(in srgb, var(--deep) 94%, transparent);
   padding-bottom: 0;
 }
 #demo h2:focus { outline: none; } /* focused by script for screen readers only */
@@ -172,13 +252,13 @@ button.strong, button[aria-pressed="true"], button:active { text-shadow: none; }
 #demo .why { margin-top: 12px; font-size: 16px; }
 #demo .src { margin-top: 10px; font-size: 14px; color: var(--soft); }
 /* The buttons stay in reach while the text scrolls behind them. */
-#demo .row { display: flex; align-items: center; gap: 10px; position: sticky; bottom: 0; margin: 8px -24px 0; padding: 12px 24px 16px; background: var(--deep); }
+#demo .row { display: flex; align-items: center; gap: 10px; position: sticky; bottom: 0; margin: 8px -28px 0; padding: 12px 28px 18px; background: var(--deep); }
 #demo .count { margin-left: auto; font-size: 15px; }
 #demo .choice button { font-size: 23px; min-width: 150px; min-height: 58px; }
 #demo .verdicts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; margin-bottom: 14px; }
 #demo .verdicts p { font-size: 15px; margin-bottom: 8px; }
-#demo .exit { position: absolute; top: 16px; right: 18px; padding: 6px 12px; min-height: 34px; font-size: 15px; }
-#terminal[data-state="demo"] :is(#left, #right, #mobile) { display: none; }
+#demo .exit { position: absolute; top: 18px; right: 22px; padding: 6px 12px; min-height: 34px; font-size: 15px; }
+#terminal[data-state="demo"] :is(#left, #right, #keys, #mobile) { display: none; }
 
 #mobile { display: none; }
 
@@ -234,14 +314,14 @@ body:has(#terminal.waking) { animation: lit 1.1s both; } /* black around the ope
 @keyframes line {
   0% { scale: 0 1; } 40% { scale: 1 1; opacity: 1; } 100% { scale: 1 1; opacity: 0; }
 }
-.waking :is(#top, .panel, #labels, #mobile) { animation: part .35s both; }
+.waking :is(#top, .panel, #labels, #keys, #mobile) { animation: part .35s both; }
 .waking #top { animation-delay: .85s; }
 .waking :is(#left, #mobile) { animation-delay: 1.1s; }
-.waking #right { animation-delay: 1.35s; }
+.waking #keys { animation-delay: 1.35s; }
 .waking #labels { animation-delay: 1.6s; }
 @keyframes part { 0% { opacity: 0; } 35% { opacity: .8; } 55% { opacity: .25; } 100% { opacity: 1; } }
 
-#terminal[data-state="loading"] > :is(.panel, #top, #labels, #mobile) { visibility: hidden; }
+#terminal[data-state="loading"] > :is(.panel, #top, #labels, #keys, #band, #mobile) { visibility: hidden; }
 
 /* Phones and small tablets. The globe keeps the top of the screen; one sheet at a time lies over the bottom.
    Terminal.tsx moves the globe into the space between. */
@@ -260,20 +340,21 @@ body:has(#terminal.waking) { animation: lit 1.1s both; } /* black around the ope
   #top button { grid-area: 1 / 3 / 3 / 4; }
 
   #left, #right { display: none; }
+  .panel, #card, #demo { corner-shape: round; }
   .panel {
     top: auto; left: 12px; right: 12px; bottom: var(--above-nav); width: auto; max-width: 480px; max-height: 46vh; max-height: 46dvh;
     margin: 0 auto; padding: 14px; border-radius: 20px; background: var(--deep); z-index: 7;
   }
   #left.open { display: flex; } #right.open { display: block; }
-  #left { left: 12px; } #right { right: 12px; }
-  #right #tools section { margin-top: 0; padding-top: 0; border-top: 0; }
-  #right #how { margin-top: 8px; }
+  #left { left: 12px; } #right { right: 12px; bottom: var(--above-nav); padding: 14px; }
+  #right #how { width: 100%; margin-top: 8px; }
   #mobile { display: flex; gap: 10px; position: fixed; z-index: 8; left: 12px; right: 12px; bottom: var(--foot); max-width: 480px; margin: 0 auto; }
   #mobile button { flex: 1; min-height: 44px; }
 
   /* The chance and the time dial show first; the rest is a scroll away. */
   #card {
-    left: 12px !important; right: 12px; top: auto !important; bottom: var(--above-nav); width: auto; max-width: 480px; margin: 0 auto;
+    left: 12px; right: 12px; top: auto; bottom: var(--above-nav); width: auto; max-width: 480px; margin: 0 auto;
+    background: var(--deep);
     height: 30vh; height: 30dvh; min-height: 190px; max-height: 230px; overflow-y: auto; overscroll-behavior: contain;
     padding: 10px 14px 0; border-radius: 20px; scrollbar-width: none;
   }
@@ -281,12 +362,12 @@ body:has(#terminal.waking) { animation: lit 1.1s both; } /* black around the ope
   #card > * { flex: none; }
   #card h2 { font-size: 18px; margin-bottom: 0; }
   #card .close { position: sticky; z-index: 1; top: 0; right: auto; align-self: flex-end; margin: 0 -4px -34px 0; order: -1; }
-  #card .call { margin-top: 6px; padding-top: 0; border-top: 0; gap: 10px; font-size: 14px; }
-  #card .call canvas { zoom: .85; }
+  #card .call { display: flex; align-items: center; margin-top: 6px; gap: 10px; font-size: 14px; line-height: 1.25; }
+  #card .call canvas { zoom: .85; margin: 0; }
   #card .state { margin-top: 4px; font-size: 14px; }
   #card .state b { font-size: 15px; }
   #card .dialbox { margin-top: 4px; }
-  #card .dialbox h2, #card .dialbox .scale { display: none; }
+  #card .dialbox h2 { display: none; }
   #card output { font-size: 14px; }
   #card output span { display: inline; }
   #card output span + span::before { content: ". "; }
