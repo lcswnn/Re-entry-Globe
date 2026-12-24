@@ -2,8 +2,8 @@ name: Predict
 
 # Space-Track allows the newest orbits once an hour, so the job does nothing until an hour
 # after the last run. CelesTrak allows each file once every 2 hours; runs in between reuse
-# the kept copies. Looking every 15 minutes means it starts
-# soon after that, even when GitHub starts scheduled runs late or drops some.
+# the kept copies. The timer in db/timer.sql starts the job every hour. This schedule is
+# the backup: GitHub starts scheduled runs late and drops many.
 # GitHub turns the schedule off after 60 days without activity in a public repository.
 on:
   schedule:
