@@ -42,6 +42,23 @@ export function chancesNow(fall: Fall, now: Date): Chance[] {
   return fall.chances.flatMap((c) => (over.has(c.id) ? [{ ...c, p: over.get(c.id)! }] : [])).sort((a, b) => b.p - a.p);
 }
 
+export const MOST_SURE = 0.9; // the odd orbit is badly behaved, so on past falls anything surer was wrong too often
+const WINDOW_SIGMAS = 1.96; // the window holds the middle 95% of the falls
+
+/** The share of a bell curve below z, to within 0.0002. */
+const below = (z: number) => 1 / (1 + Math.exp(-1.5976 * z - 0.07056 * z ** 3));
+
+/** The chance that it has already fallen, though no report has come: the share of the model's falls that are before now. */
+export function downChance({ orbit, fall, down }: Item, now: Date): number {
+  const since = (ms: number) => ms - Date.parse(orbit.epoch);
+  if (!fall || down || since(now.getTime()) <= 0) return 0;
+  const [low, best, high] = [fall.lowAt, fall.nominalAt, fall.highAt].map((t) => since(Date.parse(t)));
+  const sigma = Math.log(high / low) / (2 * WINDOW_SIGMAS);
+  return Math.min(MOST_SURE, below(Math.log(since(now.getTime()) / best) / sigma));
+}
+/** To the nearest 5%, which is as fine as past falls can vouch for. */
+export const downWords = (p: number) => `about ${Math.round(p * 20) * 5}% likely`;
+
 const trim = (n: number) => String(+n.toFixed(1));
 
 /** A length of time, given in hours. */
@@ -50,6 +67,8 @@ export function span(h: number): string {
   return h < 36 ? `${trim(h)} hours` : `${trim(h / 24)} days`;
 }
 
+const capital = (s: string) => s[0].toUpperCase() + s.slice(1);
+
 /** When it falls, and the margin if there is one. */
 export function countdown(item: Item, now: Date): [when: string, margin?: string] {
   if (item.kind === "iss") return ["Not falling"];
@@ -57,7 +76,8 @@ export function countdown(item: Item, now: Date): [when: string, margin?: string
   if (!item.fall) return ["Designed to burn up"];
   if (stage(item, now) === "overdue") return ["Expected to have fallen. Waiting for confirmation."];
   const left = (Date.parse(item.fall.nominalAt) - now.getTime()) / HOUR;
-  return [left > 0 ? `In ${span(left)}` : "Could be falling now", `± ${span(item.fall.marginH)}`];
+  if (left <= 0) return [`${capital(downWords(downChance(item, now)))} to be down already`];
+  return [`In ${span(left)}`, `± ${span(item.fall.marginH)}`];
 }
 export const timing = (item: Item, now: Date) => countdown(item, now).join(", ");
 

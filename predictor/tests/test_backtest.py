@@ -57,11 +57,16 @@ def test_an_old_orbit_is_no_basis_for_a_prediction():
 
 
 def test_guess_counts_from_the_moment_of_prediction():
-    """20 hours after the orbit, with the object known to be still up."""
     made = SL3.epoch + timedelta(hours=20)
     c = guess([SL3], made, made + timedelta(hours=100), 4, WEATHER, sigma=0.18)
     assert (c.norad, c.lead_days, c.actual_h) == (5118, 4, 100)
     assert 92 < c.nominal_h < 132 and 0 < c.low_h < c.nominal_h < c.high_h
+
+
+def test_guess_does_not_assume_the_object_is_still_up():
+    early, late = (guess([SL3], made, made + timedelta(hours=100), 4, WEATHER, sigma=0.18)
+                   for made in (SL3.epoch + timedelta(hours=h) for h in (20, 120)))
+    assert late.nominal_h == pytest.approx(early.nominal_h - 100) and late.low_h == pytest.approx(early.low_h - 100)
 
 
 def test_guess_says_why_it_could_not():

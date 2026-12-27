@@ -218,19 +218,23 @@ def test_a_run_that_could_predict_nothing_is_a_failure(store, rows, monkeypatch)
     assert rows("select status from runs") == [{"status": "failed"}]
 
 
-def test_falls_before_now_are_not_counted(store, rows):
+def test_the_guess_holds_until_a_newer_orbit_arrives(store, rows):
+    """No report of a fall is not a sign that it is still up: reports come hours late."""
     fast = feed({DECAYING_URL: feed().files[DECAYING_URL].replace(".905089E-2", ".5E-1")})
     run_once(store, fast, NOW)
-    [first] = rows("select nominal_at from predictions where norad = 5118")
-    later = first["nominal_at"]
-    run_once(store, fast, later)  # the same orbit, read again at the most likely moment
+    [early] = rows("select nominal_at from predictions where norad = 5118")
+    later = early["nominal_at"] + timedelta(hours=1)  # after the most likely moment
+    run_once(store, fast, later)
+    first = rows("select * from predictions where norad = 5118 order by id")[-1]
+    run_once(store, fast, later + timedelta(hours=1))  # the same orbit and the same day's solar activity
     p = rows("select * from predictions where norad = 5118 order by id")[-1]
-    assert p["low_at"] >= later and p["nominal_at"] > later
+    assert p["id"] != first["id"]
+    for same in ("nominal_at", "low_at", "high_at", "lon", "lat", "chances"):
+        assert p[same] == first[same]
     [c] = rows("select path, track, moments from current_paths where norad = 5118")
     end = lambda row: datetime.fromisoformat(row[0])
-    assert end(c["path"][0]) >= later - timedelta(seconds=1)
+    assert abs(end(c["path"][0]) - p["low_at"]) < timedelta(seconds=2)
     assert abs(end(c["track"][-1]) - p["nominal_at"]) < timedelta(seconds=2)
-    assert all(end(m) > later for m in c["moments"])
     assert sum(m[2] for m in c["moments"]) == pytest.approx(1, abs=1e-3)
     by_id = {}
     for _, airspace, share in c["moments"]:
@@ -243,7 +247,7 @@ def test_orbits_are_kept_and_used_to_measure_drag(store, rows):
     f = feed()
     run_once(store, f, NOW)
     [first] = rows("select drag, model from predictions where norad = 5118")
-    assert first["model"] == "physics-3" and first["drag"] > 0
+    assert first["model"] == "physics-4" and first["drag"] > 0
     # A day later the orbit has shrunk further than its published rate explains.
     line = next(l for l in f.files[DECAYING_URL].splitlines() if ",5118," in l)
     moved = line.replace("2026-12-22T", "2026-12-23T").replace("16.21888435", "16.30")

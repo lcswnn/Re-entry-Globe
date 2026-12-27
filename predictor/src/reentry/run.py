@@ -47,12 +47,13 @@ def _predict(store: Store, run_id: int, orbit: Orbit, entry: CatalogEntry | None
              weather: SpaceWeather, air: Airspaces, now: datetime) -> str | None:
     """Save one object's prediction. Returns why not, "" if it is simply not due yet, or None when saved.
 
-    No fall has been reported, so the object is taken to be still up now.
+    The object is not taken to be still up just because no fall has been reported: reports come hours late. So the
+    guess holds, but for small changes in solar activity, until a newer orbit arrives, and the site says how likely it is to be down already.
     """
     table = density_table(orbit.inc, orbit.epoch, weather)
     store.save_orbit(orbit)
     earlier = store.recent_orbits(orbit.norad)
-    falls = simulate(orbit, table, after_h=(now - orbit.epoch) / timedelta(hours=1), earlier=earlier)
+    falls = simulate(orbit, table, earlier=earlier)
     if isinstance(falls, NotDue):
         return ""
     if isinstance(falls, Skipped):

@@ -301,16 +301,26 @@ test("a prediction that could not be renewed is marked", async ({ page }) => {
   await expect(card(page)).toContainText("The newest orbit could not be used, so this may be out of date.");
 });
 
-test("once the likeliest moment has passed, no spot or percentage is shown", async ({ page }) => {
+test("once the likeliest moment has passed, it says how likely it is to be down, and names no spot or airspace", async ({ page }) => {
   await enter(page, feedOf([passed()]));
   await expect(page.getByRole("list")).not.toContainText("Watch level");
   await pick(page, "SL-3 R/B");
   const c = card(page);
-  await expect(c).toContainText("Could be falling now");
-  await expect(c).toContainText("The likeliest moment has passed");
-  await expect(page.locator("output")).toContainText("It could be falling now.");
-  for (const gone of ["%", "°", "See likely spot", "Show the calculation"]) await expect(c).not.toContainText(gone);
+  await expect(page.getByRole("list")).toContainText("About 80% likely to be down already");
+  await expect(c).toContainText("About 80% likely to be down already.");
+  await expect(c).toContainText("no fall has been reported yet");
+  await expect(page.locator("output")).toContainText("Its likeliest moment has passed.");
+  for (const gone of ["Chance it falls over", "Height", "°", "See likely spot", "Show the calculation"]) await expect(c).not.toContainText(gone);
   await expect(page.locator("#labels .pulse")).toBeHidden();
+});
+
+test("while the window is open, the card says it may be down already", async ({ page }) => {
+  const now = Date.now(), at = (h: number) => new Date(now + h * 3600_000).toISOString(), base = located();
+  await enter(page, feedOf([{ ...base, orbit: { ...base.orbit, epoch: at(-20) }, fall: { ...base.fall!, lowAt: at(-4), nominalAt: at(1.5), highAt: at(8), marginH: 6 } }]));
+  await pick(page, "SL-3 R/B");
+  await expect(card(page).locator("dl")).toContainText("Down already");
+  await expect(card(page)).toContainText("about 30% likely");
+  await expect(card(page)).toContainText("Chance it falls over San Francisco Oceanic, the likeliest airspace, if it is still up.");
 });
 
 test("the label is beside every prediction shown", async ({ page }) => {

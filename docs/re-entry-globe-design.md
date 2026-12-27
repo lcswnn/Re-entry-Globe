@@ -259,6 +259,7 @@ This section is **Proposed** engineering detail for the decisions above.
 3. Repeat thousands of times with varied drag and atmospheric density. Each run gives one possible time and place.
 4. Airspace chance is the share of runs that come down over that airspace. City odds use the same runs with surviving-debris estimates.
 5. Save the inputs, model version, window and percentages with a timestamp. Never edit a saved prediction.
+6. While no newer orbit arrives, hold the window and the likeliest moment still, and show how likely the object is to be down already, up to 90%. (Until 26 December 2026 the guess slid later every hour; see [the fourth model](backtest-physics-4.md).)
 
 ### Machine learning
 

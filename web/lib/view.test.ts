@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { NOW as now, item, iss, starlink } from "@/test/items";
-import { ago, chancesNow, headline, levelOf, levelOver, oneDecimalPct, ownerName, place, span, stage, timing, verdict } from "./view";
+import { MOST_SURE, ago, chancesNow, downChance, downWords, headline, levelOf, levelOver, oneDecimalPct, ownerName, place, span, stage, timing, verdict } from "./view";
 
 test("levels", () => {
   expect([0.0099, 0.01, 0.0499, 0.05].map(levelOf)).toEqual([0, 1, 1, 2]);
@@ -41,8 +41,32 @@ test("timing in words", () => {
 });
 
 test("never a negative countdown once the estimate has passed", () => {
-  expect(timing(item({ inHours: -1, highInHours: 3 }), now)).toBe("Could be falling now, ± 4 hours");
-  expect(timing(item({ inHours: 0, highInHours: 4 }), now)).toBe("Could be falling now, ± 4 hours");
+  expect(timing(item({ inHours: -1, highInHours: 3 }), now)).toBe("About 70% likely to be down already");
+  expect(timing(item({ inHours: 0, highInHours: 4 }), now)).toBe("About 50% likely to be down already");
+});
+
+test("the chance that it is down already grows through the window, and stops short of certain", () => {
+  // 100 hours from its orbit to the likeliest moment, with the predictor's spread of 0.17
+  const from = Date.parse(item().orbit.epoch), at = (h: number) => new Date(from + h * 3600_000);
+  const [low, high] = [-1.96, 1.96].map((z) => at(100 * Math.exp(0.17 * z)).toISOString());
+  const it = item({ fall: { nominalAt: at(100).toISOString(), lowAt: low, highAt: high } });
+  const p = (h: number) => downChance(it, at(h));
+  expect(p(-1)).toBe(0);
+  expect(p(0)).toBe(0);
+  expect(p(50)).toBeLessThan(0.001);
+  expect(downChance(it, new Date(low))).toBeCloseTo(0.025, 3);
+  expect(p(100)).toBeCloseTo(0.5, 3);
+  expect(p(100 * Math.exp(0.17))).toBeCloseTo(0.8413, 3);
+  expect(p(200)).toBe(MOST_SURE);
+});
+
+test("no chance of being down for what is not predicted, or is known to be down", () => {
+  expect(downChance(iss, now)).toBe(0);
+  expect(downChance(item({ inHours: -1, down: { report: null } }), now)).toBe(0);
+});
+
+test("the chance of being down is given to the nearest 5%", () => {
+  expect([0.05, 0.62, 0.63, 0.9].map(downWords)).toEqual(["about 5% likely", "about 60% likely", "about 65% likely", "about 90% likely"]);
 });
 
 test("spans read naturally at the edges", () => {

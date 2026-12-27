@@ -10,6 +10,7 @@ Every result so far, all on 23 December 2026:
   physics-1, counting only falls after 08:00: Spain 1.8%, France 0.275%.
   physics-2, chosen on other falls (see docs/backtest-physics-2.md): Spain 1.55%, France 0.3%.
   physics-3, chosen on other falls (see docs/backtest-physics-3.md): the result in hindcast.json.
+physics-4 would give the same: it differs only in not taking an object to be still up, which here is known.
 """
 
 import csv

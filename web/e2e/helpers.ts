@@ -34,11 +34,11 @@ export function overdue(): Item {
   const base = located({ norad: 777, name: "LATE R/B" });
   return { ...base, fall: { ...base.fall!, nominalAt: iso(now - 5 * HOUR), lowAt: iso(now - 8 * HOUR), highAt: iso(now - 2 * HOUR) } };
 }
-/** Its likeliest moment was an hour ago, and its window is still open. */
+/** Its likeliest moment was an hour ago, and its window is still open: 78% likely to be down. */
 export function passed(): Item {
   const now = Date.now();
-  const base = located();
-  return { ...base, fall: { ...base.fall!, nominalAt: iso(now - HOUR), lowAt: iso(now - 2 * HOUR), highAt: iso(now + 2 * HOUR) } };
+  const base = located({ orbit: orbit({ epoch: iso(now - 12 * HOUR) }) });
+  return { ...base, fall: { ...base.fall!, nominalAt: iso(now - HOUR), lowAt: iso(now - 3 * HOUR), highAt: iso(now + 2 * HOUR) } };
 }
 /** Reported down 3 hours ago: with where and when it fell, or without if that may not be shown. */
 export function down(shown: boolean): Item {

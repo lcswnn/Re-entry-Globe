@@ -2,7 +2,7 @@ import type { ReactNode, Ref } from "react";
 import { heightAt, speedAt } from "@/globe/orbit";
 import { HUGE, earthShare } from "@/lib/places";
 import type { Item } from "@/lib/types";
-import { ACT, ADVICE, LEVEL_WORDS, ago, chancesNow, headline, levelOver, oneDecimalPct, ownerName, place, span, stage, timing, utc, verdict } from "@/lib/view";
+import { ACT, ADVICE, LEVEL_WORDS, ago, chancesNow, downChance, downWords, headline, levelOver, oneDecimalPct, ownerName, place, span, stage, timing, utc, verdict } from "@/lib/view";
 import { PixelText } from "./pixels";
 
 const WHAT: Record<Item["kind"], string> = {
@@ -23,6 +23,8 @@ export function ObjectCard({ item, now, ground, canFly, ref, hidden, timeDial, o
   const report = item.down?.report;
   const s = stage(item, now);
   const chances = s === "located" ? chancesNow(fall!, now) : [];
+  const downBy = downChance(item, now);
+  const maybeDown = downBy >= 0.05 && (s === "located" || s === "too_early");
   const top = headline(chances);
   const likeliest = chances[0];
   const huge = top && HUGE[top.id];
@@ -31,14 +33,15 @@ export function ObjectCard({ item, now, ground, canFly, ref, hidden, timeDial, o
   if (huge) about.push(`${top.name} covers ${huge.area} million km² of ${huge.where}, about ${earthShare(huge.area)}% of the Earth's surface.`);
   if (top && top.p >= ACT && levelOver(top) === 1) about.push("For an area that big, this chance is not unusual.");
   const stats: [string, string][] = [];
-  if (fall && s === "passed") stats.push(["Window ends", utc(fall.highAt)]);
+  if (fall && s === "passed") stats.push(["Estimated re-entry", utc(fall.nominalAt)], ["Window ends", utc(fall.highAt)]);
   if (fall && (s === "located" || s === "too_early")) stats.push(["Estimated re-entry", utc(fall.nominalAt)], ["Margin", `± ${span(fall.marginH)}`]);
+  if (maybeDown) stats.push(["Down already", downWords(downBy)]);
   if (s === "located") stats.push(["Most likely spot", place(fall!.lon, fall!.lat)]);
   if (report && fall) {
     const { missedBy, held } = verdict(fall, report);
     stats.push(["Our last guess", utc(fall.nominalAt)], ["Missed by", missedBy], ["Inside our window", held ? "Yes" : "No"]);
   }
-  if (s !== "overdue" && s !== "fallen") {
+  if (s !== "passed" && s !== "overdue" && s !== "fallen") {
     stats.push(["Speed", `about ${speedAt(item.orbit, now).toFixed(1)} km/s`], ["Height", `about ${Math.round(heightAt(item.orbit, now) / 5) * 5} km`]);
   }
   stats.push(
@@ -53,14 +56,14 @@ export function ObjectCard({ item, now, ground, canFly, ref, hidden, timeDial, o
       <h2>{item.name}</h2>
       <p className="what">{WHAT[item.kind]}</p>
       {s === "too_early" && <p className="state"><b>Too early to say where.</b> The margin is still over 12 hours, which is many laps of the Earth.</p>}
-      {s === "passed" && <p className="state"><b>Could be falling now.</b> The likeliest moment has passed, with no fall reported yet. The next update will work out a new time and place.</p>}
+      {s === "passed" && <p className="state"><b>{timing(item, now)}.</b> Its likeliest moment has passed, but no fall has been reported yet. Reports often come hours later. This estimate will hardly move until a newer orbit arrives.</p>}
       {report && <p className="state"><b>{timing(item, now)}</b>, ± {span(report.windowMin / 60)}, near {place(report.lon, report.lat)}, says Space-Track. Surviving pieces can land hundreds of kilometres further along its path.</p>}
       {item.down && !report && <p className="state"><b>{timing(item, now)}.</b> It gets no more predictions.</p>}
       {(s === "overdue" || item.kind === "iss") && <p className="state"><b>{timing(item, now)}</b></p>}
       {top && (
         <div className="call">
           <PixelText text={oneDecimalPct(top.p)} level={levelOver(top)} dot={timeDial ? 3 : 6} />
-          <p><b>{LEVEL_WORDS[levelOver(top)]}.</b> Chance it falls over {top.name}{top.id === likeliest.id && ", the likeliest airspace"}.</p>
+          <p><b>{LEVEL_WORDS[levelOver(top)]}.</b> Chance it falls over {top.name}{top.id === likeliest.id && ", the likeliest airspace"}{maybeDown && ", if it is still up"}.</p>
         </div>
       )}
       {timeDial}

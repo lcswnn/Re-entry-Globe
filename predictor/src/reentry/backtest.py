@@ -85,10 +85,13 @@ def known_by(orbits: list[Orbit], when: datetime) -> list[Orbit]:
 
 def guess(known: list[Orbit], made: datetime, fell_at: datetime, lead_days: float, weather: SpaceWeather,
           sigma: float) -> Case | str:
-    """The prediction the live site would have made at that moment, or why it would have made none."""
+    """The prediction the live site would have made at that moment, or why it would have made none.
+
+    Like the site, it does not take the object to be still up.
+    """
     *earlier, orbit = known
     age_h = (made - orbit.epoch) / timedelta(hours=1)
-    falls = simulate(orbit, density_table(orbit.inc, orbit.epoch, weather), sigma=sigma, after_h=age_h, earlier=earlier)
+    falls = simulate(orbit, density_table(orbit.inc, orbit.epoch, weather), sigma=sigma, earlier=earlier)
     actual_h = (fell_at - made) / timedelta(hours=1)
     if isinstance(falls, NotDue):
         return Case(orbit.norad, fell_at, lead_days, actual_h, math.inf, math.inf, math.inf)

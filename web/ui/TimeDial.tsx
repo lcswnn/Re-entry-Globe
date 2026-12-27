@@ -15,7 +15,7 @@ function dialText(item: Item, now: Date, dial: number, end: number): [string, st
   const when = dial === 0 ? "Now" : utc(ms);
   const s = stage(item, now);
   if (s === "overdue") return [timing(item, now)];
-  if (s === "passed") return [when, "It could be falling now."];
+  if (s === "passed") return [when, "Its likeliest moment has passed."];
   if (s !== "located") return [when, `One lap takes about ${Math.round(periodMs(item.orbit) / 60000)} minutes.`];
   if (dial === DIAL_MAX) return [when, "Most likely moment."];
   return [when, ms >= Date.parse(item.fall!.lowAt) ? "It could be falling here." : `Window opens ${utc(item.fall!.lowAt)}.`];

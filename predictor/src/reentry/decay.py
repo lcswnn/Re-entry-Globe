@@ -194,7 +194,7 @@ def _end_places(orbit: Orbit, d: _Descent, drags: np.ndarray) -> tuple[np.ndarra
 def simulate(orbit: Orbit, table: DensityTable, runs: int = 4000, seed: int = 1,
              sigma: float = SIGMA, drag: float | None = None, after_h: float = 0,
              earlier: Sequence[Orbit] = ()) -> Falls | Skipped:
-    """Simulate many falls. With after_h, the object is taken to be still up that many hours after its
+    """Simulate many falls. With after_h, the object is known to be still up that many hours after its
     orbit's epoch, so falls before then are replaced by later ones, and the middle one is the most likely.
     Once the whole window has passed, nothing is replaced: the object has most likely fallen.
     """

@@ -2,7 +2,7 @@
 import { airspaceName } from "@/lib/places";
 import { BACKTEST } from "@/lib/results";
 import type { Item } from "@/lib/types";
-import { ADVICE, LEVEL_WORDS, RUNS, SIZE_FACTOR, chancesNow, levelOver, oneDecimalPct } from "@/lib/view";
+import { ADVICE, LEVEL_WORDS, MOST_SURE, RUNS, SIZE_FACTOR, chancesNow, levelOver, oneDecimalPct } from "@/lib/view";
 
 const LISTED = 8;
 
@@ -13,7 +13,7 @@ export function Calculation({ item, now }: { item: Item; now: Date }) {
   return (
     <>
       <h2>Chance over each airspace</h2>
-      <p>The model simulated {RUNS.toLocaleString("en-GB")} falls of {item.name}, each with slightly different drag. An airspace&rsquo;s chance is the share that came down over it. Falls whose time has already passed are not counted.</p>
+      <p>The model simulated {RUNS.toLocaleString("en-GB")} falls of {item.name}, each with slightly different drag. An airspace&rsquo;s chance is the share that came down over it. Falls whose time has already passed are not counted, so these are the chances if it is still up.</p>
       <table>
         <tbody>
           {chances.slice(0, LISTED).map((c) => (
@@ -43,6 +43,7 @@ export function HowItWorks() {
       <h2>The method</h2>
       <p>About every hour, the model reads each object&rsquo;s latest public orbit, and how fast it has been sinking over the last two days. It works out the drag, then simulates {RUNS.toLocaleString("en-GB")} falls through a model of the upper atmosphere (NRLMSIS 2.1) driven by the Sun&rsquo;s activity.</p>
       <p>95% of the simulated falls land inside the window. The spread between runs was set from past falls. Every prediction is saved and never edited. They stop once Space-Track reports that the object has fallen.</p>
+      <p>That report often comes hours after the fall. Until then, the estimate hardly moves unless a newer orbit arrives, and the site says how likely the object is to be down already: the share of simulated falls whose time has passed. It never says more than {MOST_SURE * 100}%, because on past falls anything surer was wrong too often.</p>
       <p>Here, a fall is counted where the object drops below 80 km, about where it breaks up. Surviving pieces travel on along the same path, and can land hundreds of kilometres further on.</p>
       <h2>Accuracy</h2>
       <p>Checked on {BACKTEST.objects} rocket bodies that had already fallen, using only what had been published at the time, from 3 hours to 10 days before each fall. The true time was inside the stated window in {Math.round(BACKTEST.insideWindow * 100)}% of {BACKTEST.predictions} predictions. The typical error was {Math.round(BACKTEST.medianErrorPct)}% of the time left.</p>

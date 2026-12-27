@@ -15,7 +15,7 @@ from .decay import Falls, PathPoint, TrackPoint
 from .sources import CatalogEntry, Orbit, SpaceWeather
 from .spacetrack import FallReport
 
-MODEL = "physics-3"
+MODEL = "physics-4"
 SUPABASE_CA = Path(__file__).parents[3] / "db" / "supabase-ca.crt"
 
 
