@@ -2,7 +2,9 @@
 let ctx: BaseAudioContext | undefined;
 let master: AudioNode;
 let on = false;
-let left = false; // whether the page has been left since the audio was started
+let left = false; // whether the page has been left, by going away or by not being used, since the audio was started
+let hum: ConstantSourceNode | undefined; // what holds the speakers open
+let resting: ReturnType<typeof setTimeout> | undefined;
 let lastTick = -1; // when the time dial last ticked, on the audio's own clock
 
 /** Sends the sounds to an audio context, through a limiter so that sounds on top of each other never crackle. */
@@ -22,7 +24,32 @@ export function connect(to: BaseAudioContext) {
 export function setSound(value: boolean) {
   on = value;
   if (on && !ctx) connect(new AudioContext());
+  if (!on) release();
   wake();
+}
+
+const REST_MS = 5 * 60_000;
+/** Browsers close a page's output after 30 silent seconds, though its audio still says it is running. Speakers can take
+    longer to open again than a button's sound lasts, so a level too faint to hear holds them open while the page is in use.
+    No longer than that: an open output also keeps the computer from sleeping. */
+function hold() {
+  if (!on || !(ctx instanceof AudioContext) || document.visibilityState === "hidden") return;
+  clearTimeout(resting);
+  resting = setTimeout(leave, REST_MS);
+  if (hum) return;
+  hum = ctx.createConstantSource();
+  hum.offset.value = 0.0001;
+  hum.connect(ctx.destination);
+  hum.start();
+}
+function release() {
+  clearTimeout(resting);
+  hum?.stop();
+  hum = undefined;
+}
+function leave() {
+  left = true;
+  release();
 }
 
 /** Browsers cut a page's audio when it is left, and phones can leave it dead even when it says it is running.
@@ -31,9 +58,11 @@ function wake() {
   if (!on || !(ctx instanceof AudioContext)) return;
   if (left) {
     left = false;
+    release();
     void ctx.close();
     connect(new AudioContext());
   } else if (ctx.state !== "running") void ctx.resume();
+  hold();
 }
 
 // When each part of the terminal comes in, in seconds. The .waking rules in globals.css use the same times.
@@ -144,12 +173,15 @@ export function wireButtons(): () => void {
   const options = { signal: stop.signal, capture: true };
   const find = (e: Event) => (e.target instanceof Element ? e.target.closest("button") : null);
   const isHeavy = (b: Element) => b.matches(".strong, .choice button");
-  const leave = () => { left = true; };
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "hidden") leave();
-    else if (on && ctx instanceof AudioContext) void ctx.resume(); // enough on most computers, before any press
+    else if (on && ctx instanceof AudioContext) {
+      void ctx.resume(); // enough on most computers, before any press
+      hold();
+    }
   }, options);
   addEventListener("pagehide", leave, options);
+  document.addEventListener("pointermove", hold, options); // so the speakers are ready before the press
   // Before the listeners below, so the press that wakes the sound is heard too.
   for (const press of ["pointerdown", "touchend", "click", "keydown"]) {
     document.addEventListener(press, (e) => {

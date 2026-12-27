@@ -111,6 +111,48 @@ for (const [what, act] of [["cut off", "suspend"], ["left silent, though it clai
   });
 }
 
+test("the speakers are held open while the page is in use, and let go when it is not", async ({ page }) => {
+  // Browsers close a silent page's output after 30 seconds, and the next short sound is lost while it opens again.
+  await page.clock.install();
+  await page.addInitScript(() => {
+    const w = Object.assign(window, { open: new Set<AudioNode>(), made: 0 });
+    const { start, stop } = ConstantSourceNode.prototype;
+    ConstantSourceNode.prototype.start = function () { if (this.offset.value) w.open.add(this); start.call(this); };
+    ConstantSourceNode.prototype.stop = function () { w.open.delete(this); stop.call(this); };
+    const Real = window.AudioContext;
+    window.AudioContext = class extends Real { constructor() { super(); w.made++; } };
+  });
+  const held = () => page.evaluate(() => (window as unknown as { open: Set<AudioNode> }).open.size);
+  const made = () => page.evaluate(() => (window as unknown as { made: number }).made);
+  const show = (state: string) => page.evaluate((state) => {
+    Object.defineProperty(document, "visibilityState", { value: state, configurable: true });
+    document.dispatchEvent(new Event("visibilitychange"));
+  }, state);
+  await serve(page);
+  await page.goto("/");
+  await page.getByRole("button", { name: "POWER ON" }).click();
+  expect(await held()).toBe(1);
+  await page.clock.fastForward(4 * 60_000);
+  await page.mouse.move(700, 400);
+  await page.clock.fastForward(4 * 60_000);
+  expect(await held()).toBe(1); // still in use
+  await page.clock.fastForward(2 * 60_000);
+  expect(await held()).toBe(0); // an open output keeps the computer awake
+  await page.mouse.move(720, 420);
+  expect(await held()).toBe(1); // ready before the press
+  expect(await made()).toBe(1);
+  const button = page.getByRole("button", { name: /^Old screen/ });
+  await button.click();
+  expect([await made(), await held()]).toEqual([2, 1]); // after a long rest, the press starts afresh
+  await show("hidden");
+  expect(await held()).toBe(0);
+  await show("visible");
+  expect(await held()).toBe(1);
+  await page.getByRole("button", { name: "Sound: on" }).click();
+  await page.mouse.move(700, 400);
+  expect(await held()).toBe(0);
+});
+
 test("pressing a button again and again never repeats the same sound", async ({ page }) => {
   await page.addInitScript(() => {
     const heard: number[] = [];
