@@ -360,7 +360,7 @@ test("map files that fail to download do not stop the terminal", async ({ page }
 test("a feed that never answers is given up on", async ({ page }) => {
   await page.route("**/api/objects", () => {}); // left hanging
   await page.goto("/");
-  await page.getByRole("button", { name: "Enter without sound" }).click({ timeout: 20_000 });
+  await page.getByRole("button", { name: "Enter without sound" }).click({ timeout: 45_000 }); // it waits 10 seconds for the feed, and loads the rest first
   await expect(page.getByText("Live objects could not be loaded.")).toBeVisible();
 });
 
