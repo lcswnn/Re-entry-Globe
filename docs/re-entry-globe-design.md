@@ -134,6 +134,9 @@ Each past event has two separate verdicts:
 - Only Space-Track or the public catalogue can say that something fell. If neither has 48 hours after our window closed, the entry reads "No fall confirmed".
 - The catalogue gives only a day, so that fall is set beside our last estimate from before the day began. It cannot have been made after the fall.
 - With `db/show-falls.sql` applied, the exact time and place appear too, beside our last estimate before that time, with both places marked on the globe.
+- GCAT, a public catalogue under CC BY 4.0, gives the time and place of many falls, usually days later. Where nobody has reported a place, the site gives its own best guess, marked as one.
+- Each fall says whether pieces probably landed or it probably burned up, as our guess and with the reason; see [the rule](burn-up.md). So does each object still up.
+- A Past button beside the filters shows this list alone.
 - The list has no replays of older falls. It starts short and fills up as objects come down.
 
 The scorecard then compares stated percentages and windows with outcomes, always showing the sample size. Tests on past events are labelled as tests.
@@ -323,6 +326,7 @@ This section is **Proposed**, within the chosen stack.
 | Current orbits | CelesTrak, including its list of expected decays | Updates every 2 hours; download once per update, use CSV, stop on errors. Its usage page states no redistribution terms |
 | Newest orbits | Space-Track | Added on 23 December 2026. One request an hour, for the objects CelesTrak lists. If it fails, CelesTrak's orbits are used |
 | Past orbits and decay dates | Space-Track | Free account needed. Read on 23 December 2026: its documentation gives "express blanket approval" to redistribute orbits, the catalogue, and decay and re-entry data with a citation. Its user agreement still says not to pass on data or analysis "without prior express approval", so the owner may ask for confirmation |
+| Weights, and where things fell | GCAT, by Jonathan McDowell | Added on 27 December 2026. CC BY 4.0. Asked at most once a day |
 | Official predictions and fall reports | Space-Track | Probably covered by the same blanket approval ("Satellite Decay and Reentry Data"); not shown until confirmed. Since 24 December 2026 the predictor reads them once an hour to know when to stop predicting, and keeps the final ones where the site cannot read them. The site says only that an object is reported to have fallen |
 | Past predictions for ML | Aerospace Corporation | A download for older data is mentioned in search results. The site refused automated access, so fields and terms are unchecked |
 | Live planes | OpenSky | Research and non-commercial use; 4,000 credits a day documented for registered users |

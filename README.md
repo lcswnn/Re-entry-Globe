@@ -67,6 +67,7 @@ npm run build && npm run e2e
 
 - Orbits, catalogue and solar activity: [CelesTrak](https://celestrak.org). Past solar forecasts, for the accuracy check: [NOAA](https://www.ngdc.noaa.gov/stp/space-weather/swpc-products/)
 - Newest orbits, reports of falls, and past orbits for the accuracy check: [Space-Track](https://www.space-track.org)
+- Weights, and when and where objects fell: [GCAT](https://planet4589.org/space/gcat), Jonathan McDowell, CC BY 4.0. How the burn-up guess works: [`docs/burn-up.md`](docs/burn-up.md)
 - Atmosphere model: NRLMSIS 2.1, through [pymsis](https://github.com/SWxTREC/pymsis)
 - Airspace boundaries: adapted from the [VAT-Spy Data Project](https://github.com/vatsimnetwork/vatspy-data-project), CC BY-SA 4.0. Not an official source; see `data/README.md`
 - Country outlines: [Natural Earth](https://www.naturalearthdata.com), public domain

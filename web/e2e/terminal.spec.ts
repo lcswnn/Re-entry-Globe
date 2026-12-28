@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { card, catalogued, down, enter, feedOf, iss, located, noSideways, passed, pick, serve, tooEarly, unconfirmed, usual } from "./helpers";
+import { card, catalogued, down, enter, feedOf, iss, located, noSideways, passed, pick, serve, told, tooEarly, unconfirmed, usual } from "./helpers";
 
 test("loading fills 12 sections, then offers POWER ON", async ({ page }) => {
   await serve(page);
@@ -223,7 +223,7 @@ test("the card states chance, level, time, margin and the label", async ({ page 
   await expect(c.getByRole("img", { name: "9.5%" })).toBeVisible();
   for (const text of ["San Francisco Oceanic", "Watch level", "not unusual", "Estimated re-entry", "± 2 hours", "Educational estimate. Not aviation advice."])
     await expect(c).toContainText(text);
-  await expect(c).toContainText(/Mass\s*Unknown/);
+  await expect(c).toContainText(/Mass\s*about 1,440 kg empty/);
   await expect(c).not.toContainText(/OPEN|CLOSE|ETA|landing time/);
 });
 
@@ -511,7 +511,10 @@ test("past falls stand in a list of their own, with what we estimated", async ({
   await expect(list.locator(".group").last()).toHaveText("Past falls");
   const row = (name: string) => list.getByRole("button", { name });
   await expect(row("TIMED R/B")).toContainText(/Fell \d+ \w+, \d\d:\d\d UTC.*We estimated \d+ \w+, \d\d:\d\d UTC/);
-  await expect(row("DAY ONLY R/B")).toContainText(/Fell \d+ \w+We estimated \d+ \w+, 11:00 UTC/);
+  await expect(row("DAY ONLY R/B")).toContainText(/Fell \d+ \w+Place not reportedWe estimated \d+ \w+, 11:00 UTC, (over|off) /);
+  await expect(row("TIMED R/B")).toContainText("Came down over the South Atlantic");
+  await expect(row("TIMED R/B")).toContainText("Our guess: pieces probably landed");
+  await expect(row("SILENT R/B")).not.toContainText("landed");
   await expect(row("SILENT R/B")).toContainText("No fall confirmed");
 });
 
@@ -532,4 +535,45 @@ test("an object nobody has confirmed down is not called fallen", async ({ page }
   await expect(card(page)).toContainText("No fall confirmed.");
   await expect(card(page)).toContainText("does not count as a fall");
   await expect(card(page)).not.toContainText("Expected to have fallen");
+});
+
+test("a fall told by GCAT names it, with no margin and a rough place", async ({ page }) => {
+  await enter(page, feedOf([told([-8, 31], { pieces: { chance: "possible", massKg: 250, found: null } })]));
+  await expect(page.getByRole("list")).toContainText("Came down over Morocco");
+  await pick(page, "SL-3 R/B");
+  const c = card(page);
+  for (const text of ["over Morocco, near 31° N, 8° W, says GCAT", "Some pieces may have landed.", "about 250 kg", "This is our estimate, not a report.", "2 hours too late"]) await expect(c).toContainText(text);
+  await expect(c).not.toContainText("Space-Track");
+  await expect(page.locator("#labels .pulse")).toHaveText("Fell about here");
+  await expect(page.locator("#labels .pulse")).toBeVisible();
+});
+
+test("with no place reported, ours is given as a guess", async ({ page }) => {
+  await enter(page, feedOf([told(null, { pieces: { chance: "unlikely", massKg: 43, found: null } })]));
+  await expect(page.getByRole("list")).toContainText("Place not reported");
+  await pick(page, "SL-3 R/B");
+  for (const text of ["It gives no place.", "Our best guess for where:", "Probably burned up."]) await expect(card(page)).toContainText(text);
+  await expect(card(page)).not.toContainText("Distance apart");
+  await expect(page.locator("#labels .guess")).toBeVisible();
+  await expect(page.locator("#labels .pulse")).toBeHidden();
+});
+
+test("an object still up says whether pieces are likely to land", async ({ page }) => {
+  await enter(page);
+  await pick(page, "SL-3 R/B");
+  await expect(card(page)).toContainText("Pieces will probably land.");
+});
+
+test("the Past button lists past falls alone", async ({ page }) => {
+  await enter(page, feedOf([tooEarly(), iss(), catalogued({ norad: 2, name: "DAY ONLY R/B" })]));
+  await page.getByRole("button", { name: "Past", exact: true }).click();
+  await expect(page.locator("#left h2")).toHaveText("Past falls");
+  await expect(page.locator("#list li")).toHaveCount(1);
+  await expect(page.locator("#list li")).toContainText("DAY ONLY R/B");
+});
+
+test("the Past button says so when there are none", async ({ page }) => {
+  await enter(page);
+  await page.getByRole("button", { name: "Past", exact: true }).click();
+  await expect(page.locator("#left")).toContainText("None yet.");
 });

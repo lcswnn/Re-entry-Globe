@@ -1,10 +1,12 @@
 from dataclasses import replace
 from datetime import date, datetime, timedelta, timezone
+from http.client import IncompleteRead
 
 import pytest
 from conftest import fixture_text
 
 from reentry import run
+from reentry.gcat import files_for
 from reentry.run import main, run_once
 from reentry.sources import CATALOG_URL, DECAYING_URL, ISS_URL, WEATHER_URL, SourceError, parse_orbits
 from reentry.spacetrack import FallReport
@@ -332,3 +334,93 @@ def test_when_the_messages_fail_nothing_more_is_asked_of_space_track(store, rows
     result = run_once(store, feed(), NOW + timedelta(hours=1), lambda norads: asked.append(norads) or [], down)
     assert (result.status, result.saved, asked) == ("partial", 2, []) and "Space-Track answered 500" in result.note
     assert rows("select reported_down_at from objects where norad = 5118") == [{"reported_down_at": NOW}]  # still down
+
+
+[FIRST] = files_for([5118])
+
+
+class Gcat(Feed):
+    """GCAT's file of the older objects."""
+    def __init__(self, text=None):
+        self.asked = []
+        self.files = {FIRST: text or fixture_text("gcat.tsv")}
+
+    def says_fell(self, when, where):
+        """Change SL-3's row."""
+        row = next(l for l in fixture_text("gcat.tsv").splitlines() if l.startswith("S05118"))
+        cells = row.split("\t")
+        cells[11:14] = when, "R", where
+        self.files[FIRST] = fixture_text("gcat.tsv").replace(row, "\t".join(cells))
+
+
+def verdicts(rows):
+    return {r["norad"]: (r["mass_kg"], r["pieces"]) for r in rows("select norad, mass_kg, pieces from objects where pieces is not null")}
+
+
+def test_gcat_gives_weights_and_the_verdict_follows(store, rows):
+    gcat = Gcat()
+    assert run_once(store, feed(), NOW, gcat=gcat).status == "ok"
+    assert verdicts(rows) == {5118: (1440, "likely"), 16719: (1750, "likely"), 69793: (202, "possible")}  # no Starlinks, no ISS
+    assert gcat.asked == [FIRST]
+    run_once(store, feed(), NOW + timedelta(days=2), gcat=gcat)
+    assert gcat.asked == [FIRST]  # nothing left to learn
+
+
+def test_without_gcat_the_verdict_stays_open(store, rows):
+    run_once(store, feed(), NOW)
+    assert verdicts(rows) == {5118: (None, "possible"), 16719: (None, "possible"), 69793: (None, "possible")}
+
+
+def test_gcat_is_asked_once_a_day_whether_or_not_it_answers(store, rows):
+    gcat = Gcat(SourceError("answered 503"))
+    result = run_once(store, feed(), NOW, gcat=gcat)
+    assert (result.status, result.saved, result.note) == ("partial", 3, "GCAT: answered 503")
+    assert run_once(store, feed(), NOW + timedelta(hours=23), gcat=gcat).status == "ok"
+    assert gcat.asked == [FIRST]
+    run_once(store, feed(), NOW + timedelta(hours=25), gcat=gcat)
+    assert gcat.asked == [FIRST] * 2
+
+
+@pytest.mark.parametrize("trouble", [IncompleteRead(b"half"), "<html>busy</html>", "x" * 200_000])
+def test_trouble_with_gcat_never_costs_the_predictions(store, rows, trouble):
+    result = run_once(store, feed(), NOW, gcat=Gcat(trouble))
+    assert (result.status, result.saved) == ("partial", 3) and result.note.startswith("GCAT: ")
+    assert rows("select status from runs") == [{"status": "partial"}]
+
+
+def falls(f, day):
+    """The feeds once the catalogue says that SL-3 fell that day."""
+    f.files[CATALOG_URL] = f.files[CATALOG_URL].replace("1971-04-07,PLMSC,,", f"1971-04-07,PLMSC,{day},")
+    f.files[DECAYING_URL] = "\n".join(l for l in f.files[DECAYING_URL].splitlines() if ",5118," not in l)
+
+
+def test_a_fall_is_looked_up_until_its_place_is_known(store, rows):
+    f, gcat = feed(), Gcat()
+    run_once(store, f, NOW, gcat=gcat)
+    falls(f, "2026-12-23")
+    gcat.says_fell("2026 Dec 23 0512", "-")
+    run_once(store, f, NOW + timedelta(days=2), gcat=gcat)
+    assert rows("select * from public_falls") == [
+        {"norad": 5118, "fell_at": datetime(2026, 12, 23, 5, 12, tzinfo=timezone.utc), "lon": None, "lat": None}]
+    gcat.says_fell("2026 Dec 23 0514", "8W 31N")
+    run_once(store, f, NOW + timedelta(days=4), gcat=gcat)
+    assert rows("select * from public_falls") == [
+        {"norad": 5118, "fell_at": datetime(2026, 12, 23, 5, 14, tzinfo=timezone.utc), "lon": -8, "lat": 31}]
+    run_once(store, f, NOW + timedelta(days=6), gcat=gcat)
+    assert len(gcat.asked) == 3
+
+
+def test_an_old_fall_is_no_longer_looked_up(store):
+    f, gcat = feed(), Gcat()
+    run_once(store, f, NOW, gcat=gcat)
+    falls(f, "2026-12-23")
+    run_once(store, f, NOW + timedelta(days=70), gcat=gcat)
+    assert len(gcat.asked) == 1
+
+
+def test_gcat_alone_never_says_that_something_is_down(store, rows):
+    gcat = Gcat()
+    gcat.says_fell("2026 Dec 22 1700", "8W 31N")
+    run_once(store, feed(), NOW, gcat=gcat)
+    assert run_once(store, feed(), NOW + timedelta(hours=3), gcat=gcat).saved == 3
+    assert rows("select decayed_on, reported_down_at from objects where norad = 5118") == [{"decayed_on": None, "reported_down_at": None}]

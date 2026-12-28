@@ -1,22 +1,40 @@
 import type { CSSProperties, ReactNode } from "react";
+import { guessSpot } from "@/globe/body";
+import type { LonLat } from "@/globe/orbit";
 import { airspaceName } from "@/lib/places";
 import { MARKS, along, reach } from "@/lib/scale";
 import type { Item } from "@/lib/types";
-import { ADVICE, LEVEL_WORDS, ago, chancesNow, countdown, headline, isPast, levelOver, stage, utc } from "@/lib/view";
+import { ADVICE, LEVEL_WORDS, ago, chancesNow, countdown, headline, isPast, levelOver, piecesWords, stage, utc } from "@/lib/view";
 import { LevelMark } from "./pixels";
 
-export type Filter = "all" | "stage" | "satellite";
-const FILTERS: [Filter, string][] = [["all", "All"], ["stage", "Rockets"], ["satellite", "Satellites"]];
+export type Filter = "all" | "stage" | "satellite" | "past";
+const FILTERS: [Filter, string][] = [["all", "All"], ["stage", "Rockets"], ["satellite", "Satellites"], ["past", "Past"]];
 
 /** Whether an item is listed, and drawn, with these filters. */
-export const isShown = (item: Item, filter: Filter, showBurn: boolean) =>
-  (item.kind !== "burns_up" || showBurn) && (filter === "all" || (filter === "stage") === (item.kind === "stage"));
+export const isShown = (item: Item, filter: Filter, showBurn: boolean, now: Date) =>
+  filter === "past" ? isPast(item, now) : (item.kind !== "burns_up" || showBurn) && (filter === "all" || (filter === "stage") === (item.kind === "stage"));
 
 const pct = (x: number) => `${(x * 100).toFixed(2)}%`;
 
-interface RowProps { item: Item; now: Date; selected: boolean; onPick: () => void; onHover: (over: boolean) => void }
+export type RegionOf = (spot: LonLat) => string;
 
-function Row({ item, now, selected, onPick, onHover }: RowProps) {
+/** What is known of a past fall and what we guess: where, when we had expected it, and whether anything landed. */
+function PastFacts({ item, now, regionOf }: { item: Item; now: Date; regionOf: RegionOf | null }) {
+  const told = item.down?.report?.spot, guess = !told && guessSpot(item);
+  const lands = piecesWords(item, now);
+  return (
+    <span className="where">
+      {told && regionOf && <span>Came down {regionOf(told)}</span>}
+      {item.down && !told && <span>Place not reported</span>}
+      <span>{item.fall ? `We estimated ${utc(item.fall.nominalAt)}${guess && regionOf ? `, ${regionOf(guess)}` : ""}` : "No estimate to compare yet"}</span>
+      {lands && <span>Our guess: {lands[0].toLowerCase() + lands.slice(1)}</span>}
+    </span>
+  );
+}
+
+interface RowProps { item: Item; now: Date; regionOf: RegionOf | null; selected: boolean; onPick: () => void; onHover: (over: boolean) => void }
+
+function Row({ item, now, regionOf, selected, onPick, onHover }: RowProps) {
   const s = stage(item, now);
   const top = s === "located" ? headline(chancesNow(item.fall!, now)) : undefined;
   const level = top ? levelOver(top) : 0;
@@ -32,7 +50,7 @@ function Row({ item, now, selected, onPick, onHover }: RowProps) {
           <b>{item.name}</b>
           <span className="when">{when}{margin && <span className="hear">, </span>}</span>
           {s === "located" && <span className="where">{top ? `${LEVEL_WORDS[level]} over ${airspaceName(top)}` : "Outside every airspace"}</span>}
-          {past && <span className="where">{item.fall ? `We estimated ${utc(item.fall.nominalAt)}` : "No estimate to compare yet"}</span>}
+          {past && <PastFacts item={item} now={now} regionOf={regionOf} />}
           {margin && <span className="margin">{margin}</span>}
           {span && (
             <span className={`window level${level}`} aria-hidden="true" style={{ "--from": pct(span.from), "--to": pct(span.to), "--best": pct(span.best) } as CSSProperties}>
@@ -47,12 +65,12 @@ function Row({ item, now, selected, onPick, onHover }: RowProps) {
 
 interface Props {
   open: boolean; items: Item[]; failed: boolean; stale: boolean; updatedAt: string | null; leftOut: number; now: Date; selected: number | null;
-  filter: Filter; showBurn: boolean;
+  filter: Filter; showBurn: boolean; regionOf: RegionOf | null;
   onFilter: (f: Filter) => void; onBurn: () => void; onPick: (norad: number) => void; onHover: (norad: number | null) => void; onHome: () => void;
 }
 
-export function LeftBar({ open, items, failed, stale, updatedAt, leftOut, now, selected, filter, showBurn, onFilter, onBurn, onPick, onHover, onHome }: Props) {
-  const shown = items.filter((i) => isShown(i, filter, showBurn));
+export function LeftBar({ open, items, failed, stale, updatedAt, leftOut, now, selected, filter, showBurn, regionOf, onFilter, onBurn, onPick, onHover, onHome }: Props) {
+  const shown = items.filter((i) => isShown(i, filter, showBurn, now));
   const falling = items.some((i) => !isPast(i, now) && (i.kind === "stage" || i.kind === "satellite"));
   const early = shown.filter((i) => stage(i, now) === "too_early");
   const past = shown.filter((i) => isPast(i, now));
@@ -61,23 +79,24 @@ export function LeftBar({ open, items, failed, stale, updatedAt, leftOut, now, s
   const rows = (some: Item[], title?: ReactNode) => some.length > 0 && (
     <>
       {title && <li className="group">{title}</li>}
-      {some.map((i) => <Row key={i.norad} item={i} now={now} selected={i.norad === selected} onPick={() => onPick(i.norad)} onHover={(over) => onHover(over ? i.norad : null)} />)}
+      {some.map((i) => <Row key={i.norad} item={i} now={now} regionOf={regionOf} selected={i.norad === selected} onPick={() => onPick(i.norad)} onHover={(over) => onHover(over ? i.norad : null)} />)}
     </>
   );
   return (
     <aside id="left" className={`panel ${open ? "open" : ""}`} aria-label="Objects and filters">
-      <h2>Falling soon</h2>
+      <h2>{filter === "past" ? "Past falls" : "Falling soon"}</h2>
       <div className="filters" role="group" aria-label="Filter objects">
         {FILTERS.map(([f, label]) => <button key={f} aria-pressed={filter === f} onClick={() => onFilter(f)}>{label}</button>)}
       </div>
       {failed && <p className="empty">Live objects could not be loaded. Play the demo while we retry.</p>}
-      {!failed && !falling && (
+      {!failed && !falling && filter !== "past" && (
         <p className="empty">
           {stale ? `No current predictions.${updatedAt ? ` Last updated ${ago(updatedAt, now)}.` : ""}`
             : "Nothing we track is predicted to fall in the next 30 days."} Play the demo to see how it works.
         </p>
       )}
-      {falling && !shown.length && <p className="empty">Nothing of this kind right now.</p>}
+      {falling && !shown.length && filter !== "past" && <p className="empty">Nothing of this kind right now.</p>}
+      {!failed && !shown.length && filter === "past" && <p className="empty">None yet. The last five objects we predicted are listed here once they come down.</p>}
       {soon.length + early.length > 0 && (
         <div className="marks" aria-hidden="true">{MARKS.map(([h, label]) => <span key={h} style={{ left: pct(along(h)) }}>{label}</span>)}</div>
       )}
@@ -85,7 +104,7 @@ export function LeftBar({ open, items, failed, stale, updatedAt, leftOut, now, s
         {rows(soon)}
         {rows(early, "Too early to say where")}
         {rows(staying, "Also in orbit")}
-        {rows(past, "Past falls")}
+        {rows(past, filter !== "past" && "Past falls")}
       </ul>
       <div className="foot">
         {!failed && !stale && leftOut > 0 && <p className="note">{leftOut === 1 ? "1 object" : `${leftOut} objects`} could not be predicted.</p>}

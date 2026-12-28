@@ -10,7 +10,7 @@ import { ago, isPast, span, stage } from "@/lib/view";
 import { Boot, SECTIONS } from "./Boot";
 import { type Call, Demo } from "./Demo";
 import { Calculation, HowItWorks } from "./Details";
-import { type Filter, LeftBar, isShown } from "./LeftBar";
+import { type Filter, LeftBar, type RegionOf, isShown } from "./LeftBar";
 import { ObjectCard } from "./ObjectCard";
 import { OldScreen } from "./OldScreen";
 import { RightBar, Settings } from "./RightBar";
@@ -80,6 +80,7 @@ export function Terminal() {
   const [failed, setFailed] = useState(false);
   const [globe, setGlobe] = useState<Globe | null>(null);
   const [airspaces, setAirspaces] = useState<Airspaces | null>(null);
+  const [regionOf, setRegionOf] = useState<RegionOf | null>(null);
   const [now, setNow] = useState(() => new Date(0));
   const [picked, setPicked] = useState<number | null>(null);
   const [ground, setGround] = useState(false);
@@ -174,9 +175,12 @@ export function Terminal() {
       () => made?.buildOutlines("coast"),
       () => made?.buildOutlines("border"),
       () => loadFeed().then((f) => { loaded = f; if (!stopped) setFeed(f); }, () => { if (!stopped) setFailed(true); }),
-      () => made && Promise.all([
+      () => Promise.all([
+        import("@/globe/regions").then((m) => { if (!stopped) setRegionOf(() => m.regionOf); }, () => {}),
+        ...(made ? [
         mapFile("/airspaces.geojson").then((d) => { if (!stopped) setAirspaces(new Airspaces(d)); }, () => {}),
         mapFile("/relief.json").then((d) => { if (!stopped) made?.buildRelief(d); }, () => {}),
+        ] : []),
       ]),
       () => { made?.put(demoBody, demoTime(STEPS[0].minute)); made?.show("demo", false); },
       () => { made?.resize(); made?.go("home"); },
@@ -248,7 +252,7 @@ export function Terminal() {
     globe.show("demo", inDemo);
     for (const item of items) {
       const alone = picked === null || picked === item.norad; // the rest would be stars with no names
-      globe.show(String(item.norad), !inDemo && alone && isShown(item, filter, showBurn) && !isPlaceless(item, now));
+      globe.show(String(item.norad), !inDemo && alone && isShown(item, filter, showBurn, now) && !isPlaceless(item, now));
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps -- items comes from feed
   }, [globe, feed, now, filter, showBurn, inDemo, picked]);
@@ -439,7 +443,7 @@ export function Terminal() {
         ))}
         <span className="pulse" style={{ display: "none" }} ref={pulseLabel}>
           {inDemo ? "10:01 UTC" : located && selected.fall ? <>Most likely, ± {span(selected.fall.marginH)}{laps > 1 && <><br />Likeliest of {laps} laps</>}</>
-            : selected?.down?.report ? `Fell here, ± ${span(selected.down.report.windowMin / 60)}` : ""}
+            : !selected?.down?.report ? "" : selected.down.report.windowMin === null ? "Fell about here" : `Fell here, ± ${span(selected.down.report.windowMin / 60)}`}
         </span>
         <span className="guess" style={{ display: "none" }} ref={guessLabel}>We estimated here</span>
         <span className="laps" style={{ display: "none" }} ref={lapLabel}>{laps > 1 ? `Likeliest of ${laps} laps` : ""}</span>
@@ -459,7 +463,7 @@ export function Terminal() {
         )}
       </header>
 
-      <LeftBar open={panel === "left"} items={items} failed={failed} stale={stale} updatedAt={feed?.updatedAt ?? null} leftOut={feed?.leftOut ?? 0} now={now} selected={picked} filter={filter} showBurn={showBurn}
+      <LeftBar open={panel === "left"} items={items} failed={failed} stale={stale} updatedAt={feed?.updatedAt ?? null} leftOut={feed?.leftOut ?? 0} now={now} selected={picked} filter={filter} showBurn={showBurn} regionOf={regionOf}
         onFilter={(f) => { setFilter(f); }} onBurn={toggle(setShowBurn)} onPick={select} onHover={setHovered}
         onHome={() => { setPanel(null); deselect(); }} />
       <RightBar open={panel === "right"} onBack={() => { setDetail(null); if (small && detail === "calculation") setPanel(null); }}
@@ -469,7 +473,7 @@ export function Terminal() {
       {!small && timeDial && !inDemo && <div id="band">{timeDial}</div>}
 
       {selected && !inDemo && (
-        <ObjectCard ref={card} hidden={small ? panel !== null : reading} timeDial={small && timeDial} item={selected} now={now} ground={ground} canFly={!!globe && !!selected.fall?.track.length}
+        <ObjectCard ref={card} hidden={small ? panel !== null : reading} timeDial={small && timeDial} item={selected} now={now} regionOf={regionOf} ground={ground} canFly={!!globe && !!selected.fall?.track.length}
           onClose={() => { deselect(); }} onCalculation={() => openDetail("calculation")}
           onView={() => { snd.swing(); setGround(!ground); }} />
       )}

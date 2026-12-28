@@ -18,7 +18,7 @@ export async function closeDb() {
 // and Starlinks once their orbit data stops arriving. If the newest run found an object not to be due,
 // its prediction is withdrawn; if it could not use the newest orbit, the last prediction stands until its window ends.
 const ITEMS = `
-  select o.norad, o.name, o.kind, o.owner, o.launched::text as launched, o.rcs, o.orbit,
+  select o.norad, o.name, o.kind, o.owner, o.launched::text as launched, o.rcs, o.orbit, o.mass_kg, o.pieces, o.found,
          p.nominal_at, p.low_at, p.high_at, p.margin_h, p.lon, p.lat, p.chances, p.made_at, c.path, c.track, c.moments,
          o.last_check = 'unusable' as outdated
   from objects o
@@ -36,7 +36,8 @@ const ITEMS = `
 // The newest past falls, and objects whose window closed 48 hours ago with no word of a fall. Something is down only if
 // Space-Track or the catalogue says so. The catalogue gives a day, so its falls are set beside the last prediction made before that day began.
 const PAST = `
-  select o.norad, o.name, o.kind, o.owner, o.launched::text as launched, o.rcs, o.orbit, o.decayed_on::text as day, d.down, p.*
+  select o.norad, o.name, o.kind, o.owner, o.launched::text as launched, o.rcs, o.orbit, o.mass_kg, o.pieces, o.found,
+         o.decayed_on::text as day, d.down, p.*
   from objects o
   cross join lateral (select o.reported_down_at is not null or o.decayed_on is not null as down, o.decayed_on::timestamp at time zone 'UTC' as day_began) d
   left join lateral (
@@ -47,10 +48,15 @@ const PAST = `
   order by coalesce(d.day_began, o.reported_down_at, p.high_at) desc, o.norad
   limit 5`;
 
+// GCAT's falls, unless its day is not the catalogue's, give or take one: then one of them is wrong.
+const GCAT_FALLS = `(
+  select f.norad, f.fell_at, null::float8 as window_min, f.lon, f.lat from public_falls f join objects o on o.norad = f.norad
+  where o.decayed_on is null or abs((f.fell_at at time zone 'UTC')::date - o.decayed_on) <= 1)`;
+
 // Each reported fall, with the last prediction made before it.
-const FALLS = `
+const fallsFrom = (reports: string) => `
   select r.norad, r.fell_at, r.window_min, r.lon as fell_lon, r.lat as fell_lat, p.*
-  from fall_reports r
+  from ${reports} r
   left join lateral (
     select nominal_at, low_at, high_at, margin_h, lon, lat, chances, made_at from predictions
     where norad = r.norad and made_at < r.fell_at order by made_at desc, id desc limit 1
@@ -65,15 +71,16 @@ const fallOf = (r: Row): Fall | null => r.nominal_at && {
   madeAt: r.made_at.toISOString(), moments: r.moments ?? [], outdated: r.outdated ?? false,
 };
 
-/** What Space-Track says about these falls: nothing until db/show-falls.sql gives the site the right to read it. */
+/** What is reported about these falls. GCAT is public. Space-Track's word is better, but the site may not read it until
+ *  db/show-falls.sql gives it the right to. */
 async function fallsOf(norads: number[]): Promise<Map<number, { report: FallReport; fall: Fall | null }>> {
   if (!norads.length) return new Map();
   const { rows: [{ allowed }] } = await db().query("select has_table_privilege('fall_reports', 'select') as allowed");
-  if (!allowed) return new Map();
-  const { rows } = await db().query(FALLS, [norads]);
-  return new Map(rows.map((r: Row) => [r.norad, {
-    report: { at: r.fell_at.toISOString(), windowMin: r.window_min, lon: r.fell_lon, lat: r.fell_lat }, fall: fallOf(r),
-  }]));
+  const read = async (source: FallReport["source"], reports: string) => (await db().query(fallsFrom(reports), [norads])).rows.map((r: Row) => [r.norad, {
+    report: { at: r.fell_at.toISOString(), windowMin: r.window_min, spot: r.fell_lon === null ? null : [r.fell_lon, r.fell_lat] as [number, number], source },
+    fall: fallOf(r),
+  }] as const);
+  return new Map([...await read("GCAT", GCAT_FALLS), ...(allowed ? await read("Space-Track", "fall_reports") : [])]); // the last word counts
 }
 
 export async function getFeed(now: Date): Promise<Feed> {
@@ -90,6 +97,7 @@ export async function getFeed(now: Date): Promise<Feed> {
       norad: r.norad, name: r.name, kind: r.kind, owner: r.owner, launched: r.launched, rcs: r.rcs, orbit: r.orbit,
       fall: told ? told.fall : fallOf(r),
       down: r.down ? { report: told?.report ?? null, day: r.day } : null,
+      pieces: r.pieces && { chance: r.pieces, massKg: r.mass_kg, found: r.found },
     };
   });
   return { items, leftOut: runs.rows[0]?.left_out ?? 0, updatedAt: updated?.toISOString() ?? null, stale: !updated || now.getTime() - updated.getTime() > STALE_AFTER_MS };

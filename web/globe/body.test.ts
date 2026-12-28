@@ -114,7 +114,7 @@ test("airspaces light up by the falls still possible", () => {
 });
 
 test("a past fall marks where it fell and where we had said, each only if known", () => {
-  const report = { at: iso(-60), windowMin: 1, lon: -9.5, lat: -12.5 };
+  const report = { at: iso(-60), windowMin: 1, spot: [-9.5, -12.5] as [number, number], source: "Space-Track" as const };
   const fell = item({ fall: { lon: 20, lat: 5 }, down: { report, day: null } });
   const none = { lit: [], ribbon: [], likeliest: [], laps: 0, dots: [] };
   expect(scene(fell, NOW)).toEqual({ ...none, pulse: [-9.5, -12.5], guess: [20, 5] });

@@ -142,8 +142,51 @@ describe.skipIf(!url)("getFeed", () => {
     await predict(1, { madeAt: at(-6), nominal: -3, high: 1 });
     await predict(1, { madeAt: at(-4), nominal: 2, high: 5 }); // it had already fallen
     const { items: [i] } = await asWeb(T);
-    expect(i.down).toEqual({ report: { at: at(-5).toISOString(), windowMin: 1, lon: -9.5, lat: -12.5 }, day: null });
+    expect(i.down).toEqual({ report: { at: at(-5).toISOString(), windowMin: 1, spot: [-9.5, -12.5], source: "Space-Track" }, day: null });
     expect(i.fall).toMatchObject({ madeAt: at(-6).toISOString(), nominalAt: at(-3).toISOString() });
+  });
+
+  const gcat = (norad: number, fell: number, spot: [number, number] | null = [-8, 31]) =>
+    db.query("insert into public_falls values ($1, $2, $3, $4)", [norad, at(fell), spot?.[0], spot?.[1]]);
+
+  test("GCAT's time and place are shown, beside the last prediction made before that time", async () => {
+    await object(1); await catalogued(1, "2026-12-23"); await gcat(1, -5);
+    await predict(1, { madeAt: at(-6), nominal: -3 });
+    await predict(1, { madeAt: at(-4), nominal: 2 }); // it had already fallen
+    const { items: [i] } = await asWeb(T);
+    expect(i.down).toEqual({ report: { at: at(-5).toISOString(), windowMin: null, spot: [-8, 31], source: "GCAT" }, day: "2026-12-23" });
+    expect(i.fall).toMatchObject({ madeAt: at(-6).toISOString() });
+  });
+
+  test("GCAT may give a time and no place", async () => {
+    await object(1); await catalogued(1, "2026-12-23"); await gcat(1, -5, null);
+    expect((await asWeb(T)).items[0].down?.report).toMatchObject({ spot: null, source: "GCAT" });
+  });
+
+  test("GCAT is not believed when the catalogue's day is another", async () => {
+    await object(1); await catalogued(1, "2026-12-23"); await gcat(1, -48);
+    await object(2); await catalogued(2, "2026-12-23"); await gcat(2, -30); // 12:00 the day before
+    const { items } = await asWeb(T);
+    expect(items.map((i) => [i.norad, i.down?.report?.source])).toEqual([[1, undefined], [2, "GCAT"]]);
+  });
+
+  test("GCAT alone does not make something fallen", async () => {
+    await object(1); await predict(1); await gcat(1, -5);
+    expect((await asWeb(T)).items[0].down).toBeNull();
+  });
+
+  test("Space-Track's word comes before GCAT's, once it may be shown", async () => {
+    await object(1); await predict(1, { madeAt: at(-9) }); await reportDown(1, -1, -5); await gcat(1, -4);
+    expect((await asWeb(T)).items[0].down?.report?.source).toBe("GCAT");
+    await db.query(readFileSync(new URL("../../db/show-falls.sql", import.meta.url), "utf8"));
+    expect((await asWeb(T)).items[0].down?.report?.source).toBe("Space-Track");
+  });
+
+  test("gives the guess at whether pieces land, for what is up and what is down", async () => {
+    await object(1); await predict(1); await object(2); await catalogued(2, "2026-12-23"); await object(3); await predict(3, { nominal: 7 });
+    await db.query("update objects set mass_kg = 5000, pieces = 'likely', found = '{\"where\":\"Utah\",\"year\":2016,\"sure\":true}' where norad <> 3");
+    const known = { chance: "likely", massKg: 5000, found: { where: "Utah", year: 2016, sure: true } };
+    expect((await asWeb(T)).items.map((i) => [i.norad, i.pieces])).toEqual([[1, known], [3, null], [2, known]]);
   });
 
   test("a fall that is both reported and catalogued is listed once", async () => {

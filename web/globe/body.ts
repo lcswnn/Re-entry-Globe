@@ -98,8 +98,7 @@ export function scene(item: Item, now: Date): Scene {
   const { fall } = item;
   const s = stage(item, now);
   if (isPast(item, now)) {
-    const report = item.down?.report;
-    return { ...NOTHING, pulse: report ? [report.lon, report.lat] : null, guess: guessSpot(item) };
+    return { ...NOTHING, pulse: item.down?.report?.spot ?? null, guess: guessSpot(item) };
   }
   if (!fall || s === "too_early") return { ...NOTHING, dots: lap(item, now) };
   if (!fall.track.length) return NOTHING;

@@ -16,7 +16,7 @@ export function located(over: Partial<Item> = {}): Item {
   const path = Array.from({ length: 241 }, (_, i) => row(now + 4 * HOUR + i * 60_000, Math.exp(-(((i - 120) / 60) ** 2))));
   const [lon, lat] = positionAt(o, new Date(lands));
   return {
-    norad: 5118, name: "SL-3 R/B", kind: "stage", owner: "CIS", launched: "1971-04-07", rcs: 6.3096, orbit: o, down: null,
+    norad: 5118, name: "SL-3 R/B", kind: "stage", owner: "CIS", launched: "1971-04-07", rcs: 6.3096, orbit: o, down: null, pieces: { chance: "likely", massKg: 1440, found: null },
     fall: {
       nominalAt: iso(lands), lowAt: iso(now + 4 * HOUR), highAt: iso(now + 8 * HOUR), marginH: 2, lon, lat, madeAt: iso(now - HOUR),
       chances: [{ id: "KZAK", name: "San Francisco Oceanic", p: 0.0953 }, { id: "NTTT", name: "Tahiti", p: 0.021 }, { id: "LECM", name: "Madrid", p: 0.004 }],
@@ -59,12 +59,17 @@ export function down(shown: boolean, over: Partial<Item> = {}): Item {
   if (!shown) return { ...base, fall: null, down: { report: null, day: null } };
   const at = now - 7 * HOUR;
   return {
-    ...base, down: { report: { at: iso(at), windowMin: 1, lon: -9.5, lat: -12.5 }, day: null },
+    ...base, down: { report: { at: iso(at), windowMin: 1, spot: [-9.5, -12.5], source: "Space-Track" }, day: null },
     fall: { ...base.fall!, madeAt: iso(at - HOUR), lowAt: iso(at - HOUR / 2), nominalAt: iso(at + 2 * HOUR), highAt: iso(at + 5 * HOUR), chances: [], track: [], path: [] },
   };
 }
-export const iss = (): Item => ({ norad: 25544, name: "ISS (ZARYA)", kind: "iss", owner: "ISS", launched: "1998-11-20", rcs: 399, fall: null, down: null, orbit: orbit({ meanMotion: 15.498, ndot: 0.0001, inc: 51.6 }) });
-export const starlink = (): Item => ({ norad: 44748, name: "STARLINK-1043", kind: "burns_up", owner: "US", launched: "2019-11-11", rcs: null, fall: null, down: null, orbit: orbit({ inc: 53 }) });
+/** As down(), but told by GCAT, which gives no margin, and a place only to a degree, if any. */
+export function told(spot: [number, number] | null, over: Partial<Item> = {}): Item {
+  const base = down(true, over);
+  return { ...base, down: { report: { at: base.down!.report!.at, windowMin: null, spot, source: "GCAT" }, day: null } };
+}
+export const iss = (): Item => ({ norad: 25544, name: "ISS (ZARYA)", kind: "iss", owner: "ISS", launched: "1998-11-20", rcs: 399, fall: null, down: null, pieces: null, orbit: orbit({ meanMotion: 15.498, ndot: 0.0001, inc: 51.6 }) });
+export const starlink = (): Item => ({ norad: 44748, name: "STARLINK-1043", kind: "burns_up", owner: "US", launched: "2019-11-11", rcs: null, fall: null, down: null, pieces: null, orbit: orbit({ inc: 53 }) });
 
 export const feedOf = (items: Item[], hoursOld = 1): Feed => ({ items, updatedAt: iso(Date.now() - hoursOld * HOUR), stale: hoursOld > 6, leftOut: 0 });
 export const usual = () => feedOf([located(), tooEarly(), iss(), starlink()]);

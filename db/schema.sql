@@ -69,6 +69,7 @@ create table if not exists recent_orbits (
 );
 
 -- The predictor's copies of CelesTrak's files, which may be downloaded only once every 2 hours. No body: the download failed.
+-- GCAT's files are asked for once a day and too big to keep, so they never have one.
 create table if not exists downloads (
   url       text primary key,
   asked_at  timestamptz not null,
@@ -87,6 +88,21 @@ create table if not exists fall_reports (
   window_min  double precision not null,  -- give or take, in minutes
   lon         double precision not null,
   lat         double precision not null
+);
+
+-- What GCAT gives as the object's weight without fuel, often estimated, and the verdict drawn from it; see predictor/src/reentry/pieces.py.
+alter table objects add column if not exists mass_kg double precision;
+-- pieces: how likely it is that pieces reach the ground. found: {where, year, sure}, if pieces of the same kind of stage have been.
+alter table objects add column if not exists pieces text check (pieces in ('unlikely', 'possible', 'likely'));
+alter table objects add column if not exists found jsonb;
+
+-- When and where GCAT, a public catalogue under CC BY 4.0, says things fell. The site may read this.
+-- It never decides that something is down: that is for the two sources above.
+create table if not exists public_falls (
+  norad    integer primary key references objects,
+  fell_at  timestamptz not null,
+  lon      double precision,             -- both null: no place given
+  lat      double precision
 );
 
 -- A saved prediction is never changed, not even by the database owner.
@@ -111,12 +127,13 @@ begin
 end $$;
 
 grant usage on schema public to predictor, web;
-grant select on objects, runs, predictions, current_paths to predictor, web;
+grant select on objects, runs, predictions, current_paths, public_falls to predictor, web;
 grant insert on objects, runs, predictions, current_paths to predictor;
 grant update on objects, runs, current_paths to predictor;
 grant select, insert, delete on recent_orbits to predictor;
 grant select, insert, update on downloads to predictor;
 grant select, insert, update, delete on fall_reports to predictor;
+grant insert, update on public_falls to predictor;
 
 -- Hosts such as Supabase can expose tables in "public" on a public web API. Nobody but
 -- the two roles above gets in: other roles lose any grant, and would see no rows anyway.
@@ -125,7 +142,7 @@ declare
   t text;
   r text;
 begin
-  foreach t in array array['objects', 'runs', 'predictions', 'current_paths', 'recent_orbits', 'downloads', 'fall_reports'] loop
+  foreach t in array array['objects', 'runs', 'predictions', 'current_paths', 'recent_orbits', 'downloads', 'fall_reports', 'public_falls'] loop
     execute format('revoke all on %I from public', t);
     for r in select rolname from pg_roles where rolname in ('anon', 'authenticated', 'service_role') loop
       execute format('revoke all on %I from %I', t, r);

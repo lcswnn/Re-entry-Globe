@@ -1,6 +1,6 @@
 // The wording rules: how predictions are put into words and levels.
 import { chanceFromSize } from "./places";
-import type { Chance, Fall, FallReport, Item, Level } from "./types";
+import type { Chance, Fall, FallReport, Item, Level, Pieces } from "./types";
 
 export const WATCH = 0.01;
 export const ACT = 0.05;
@@ -91,12 +91,38 @@ export function countdown(item: Item, now: Date): [when: string, margin?: string
 export const timing = (item: Item, now: Date) => countdown(item, now).join(", ");
 
 /** How far off a prediction was, and whether its window held the true time. */
-export function verdict(fall: Fall, { at }: FallReport): { missedBy: string; held: boolean } {
+export function verdict(fall: Fall, { at }: Pick<FallReport, "at">): { missedBy: string; held: boolean } {
   const fell = Date.parse(at), late = (Date.parse(fall.nominalAt) - fell) / HOUR;
   return {
     missedBy: Math.abs(late) * 60 < 1 ? "Under a minute" : `${span(Math.abs(late))} too ${late > 0 ? "late" : "early"}`,
     held: Date.parse(fall.lowAt) <= fell && fell <= Date.parse(fall.highAt),
   };
+}
+
+const PIECES = {
+  unlikely: ["Will probably burn up", "Probably burned up"],
+  possible: ["Some pieces may land", "Some pieces may have landed"],
+  likely: ["Pieces will probably land", "Pieces probably landed"],
+} as const;
+
+/** Our guess at whether anything reaches the ground. Nothing if we have not judged it, or nobody can say that it fell. */
+export function piecesWords(item: Item, now: Date): string | null {
+  const s = stage(item, now);
+  return item.pieces && s !== "unconfirmed" ? PIECES[item.pieces.chance][s === "fallen" ? 1 : 0] : null;
+}
+
+/** To 3 figures at most; many are the catalogue's own estimates. */
+export const weight = (kg: number) => `about ${Number(kg.toPrecision(3)).toLocaleString("en-GB")} kg`;
+const LIGHTEST_FOUND_KG = 132; // see docs/burn-up.md
+
+/** What that guess rests on. No percentages, which would read as the chance of a fall somewhere. */
+export function piecesWhy({ chance, massKg, found }: Pieces): string {
+  if (found) return `Pieces ${found.sure ? "of" : "thought to be from"} this kind of stage were found in ${found.where} in ${found.year}.`;
+  if (massKg === null) return "We could not find its weight, so we cannot say more.";
+  const empty = `It weighs ${weight(massKg)} without fuel.`;
+  if (chance === "unlikely") return `${empty} The lightest stage we know to have left pieces weighed ${LIGHTEST_FOUND_KG} kg.`;
+  if (chance === "possible") return `${empty} That is light, but pieces have been found from a stage of ${LIGHTEST_FOUND_KG} kg.`;
+  return `${empty} As a rule of thumb, at least a tenth of that reaches the ground.`;
 }
 
 const DAY = 24 * HOUR;
@@ -119,8 +145,8 @@ export function oneDecimalPct(p: number): string {
 export const dayOf = (when: string | number) => new Date(when).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
 export const utc = (when: string | number) => `${dayOf(when)}, ${new Date(when).toISOString().slice(11, 16)} UTC`;
 
-export const place = (lon: number, lat: number) =>
-  `${Math.abs(lat).toFixed(1)}° ${lat < 0 ? "S" : "N"}, ${Math.abs(lon).toFixed(1)}° ${lon < 0 ? "W" : "E"}`;
+export const place = (lon: number, lat: number, digits = 1) =>
+  `${Math.abs(lat).toFixed(digits)}° ${lat < 0 ? "S" : "N"}, ${Math.abs(lon).toFixed(digits)}° ${lon < 0 ? "W" : "E"}`;
 
 export function ago(when: string, now: Date): string {
   const h = (now.getTime() - Date.parse(when)) / HOUR;

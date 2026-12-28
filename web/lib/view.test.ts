@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { NOW as now, item, iss, starlink } from "@/test/items";
-import { MOST_SURE, WAIT_H, ago, chancesNow, dayVerdict, downChance, downWords, headline, isPast, levelOf, levelOver, oneDecimalPct, ownerName, place, span, stage, timing, verdict } from "./view";
+import { MOST_SURE, WAIT_H, ago, chancesNow, dayVerdict, downChance, downWords, headline, isPast, levelOf, levelOver, oneDecimalPct, ownerName, piecesWhy, piecesWords, place, span, stage, timing, verdict, weight } from "./view";
 
 test("levels", () => {
   expect([0.0099, 0.01, 0.0499, 0.05].map(levelOf)).toEqual([0, 1, 1, 2]);
@@ -104,7 +104,7 @@ test("without times, the saved chances are used as they are", () => {
   expect(chancesNow(fall!, now)).toEqual(fall!.chances);
 });
 
-const report = { at: "2026-12-23T14:59:00Z", windowMin: 1, lon: -9.5, lat: -12.5 };
+const report = { at: "2026-12-23T14:59:00Z", windowMin: 1, spot: [-9.5, -12.5] as [number, number], source: "Space-Track" as const };
 
 test("an object reported down is fallen, whatever its last prediction said", () => {
   expect(stage(item({ down: { report, day: null } }), now)).toBe("fallen");
@@ -137,4 +137,23 @@ test("against a day, the verdict claims no more than the day can show", () => {
   expect(at("2026-12-23T11:00:00Z", "2026-12-23T06:00:00Z", "2026-12-23T20:00:00Z")).toEqual({ missedBy: "Right day", held: null });
   expect(at("2026-12-24T00:00:00Z", "2026-12-22T23:00:00Z", "2026-12-24T05:00:00Z")).toEqual({ missedBy: "1 day too late", held: true });
   expect(at("2026-12-21T23:59:00Z", "2026-12-21T06:00:00Z", "2026-12-22T20:00:00Z")).toEqual({ missedBy: "2 days too early", held: false });
+});
+
+test("whether pieces land is put as a guess, before the fall and after it", () => {
+  const of = (chance: "unlikely" | "possible" | "likely") => ({ chance, massKg: 100, found: null });
+  const fallen = { down: { report: null, day: "2026-12-23" } };
+  expect((["unlikely", "possible", "likely"] as const).map((c) => [piecesWords(item({ pieces: of(c) }), now), piecesWords(item({ pieces: of(c), ...fallen }), now)])).toEqual([
+    ["Will probably burn up", "Probably burned up"], ["Some pieces may land", "Some pieces may have landed"], ["Pieces will probably land", "Pieces probably landed"]]);
+  expect(piecesWords(item(), now)).toBeNull();
+  expect(piecesWords(item({ pieces: of("likely"), highInHours: -1 - WAIT_H }), now)).toBeNull(); // nobody says that it fell
+});
+
+test("the guess says what it rests on", () => {
+  const why = (chance: "unlikely" | "possible" | "likely", massKg: number | null, found: { where: string; year: number; sure: boolean } | null = null) => piecesWhy({ chance, massKg, found });
+  expect(why("unlikely", 43)).toBe("It weighs about 43 kg without fuel. The lightest stage we know to have left pieces weighed 132 kg.");
+  expect(why("possible", 250)).toContain("about 250 kg");
+  expect(why("possible", null)).toContain("could not find its weight");
+  expect(why("likely", 1440)).toContain("at least a tenth");
+  expect(why("likely", 5000, { where: "Indonesia", year: 2026, sure: false })).toBe("Pieces thought to be from this kind of stage were found in Indonesia in 2026.");
+  expect([43, 924, 12345].map(weight)).toEqual(["about 43 kg", "about 924 kg", "about 12,300 kg"]);
 });

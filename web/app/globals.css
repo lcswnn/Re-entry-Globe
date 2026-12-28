@@ -121,6 +121,7 @@ button.plain { border-color: transparent; background: none; text-decoration: und
 .facts.plain .where { grid-area: 3 / 1; }
 .facts.past .when { color: var(--line); }
 .facts.past .where { color: var(--soft); }
+.facts.past .where span { display: block; }
 .window {
   --lit: var(--line);
   grid-area: 3 / 1; align-self: center; position: relative; height: 11px;

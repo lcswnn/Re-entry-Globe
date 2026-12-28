@@ -17,6 +17,8 @@ from .airspace import Airspaces
 from .atmosphere import Air
 from .classify import classify
 from .decay import NotDue, Skipped, nominal_track, possible_path, simulate
+from .gcat import files_for, parse_details
+from .pieces import judge
 from .sources import (CATALOG_URL, DECAYING_URL, ISS_URL, WEATHER_URL, CatalogEntry, Orbit, SourceError, Weather,
                       fetch, parse_catalog, parse_orbits, parse_weather)
 from .spacetrack import FallReport, Session, fall_reports, newest_orbits
@@ -29,6 +31,8 @@ PLACEABLE_MARGIN_H = 12  # with a wider margin it is too early to say where
 KEEP_ORBITS = timedelta(days=10)
 BETWEEN_RUNS = timedelta(hours=1)  # Space-Track: newest orbits at most once per hour
 BETWEEN_DOWNLOADS = timedelta(hours=2)  # CelesTrak: each file at most once per 2 hours
+BETWEEN_GCAT = timedelta(days=1)  # it changes every few days
+GCAT_LOOK_BACK = timedelta(days=60)  # how long after a fall it may still add where
 
 Fetch = Callable[[str], str]
 Newest = Callable[[Iterable[int]], list[Orbit]]
@@ -85,6 +89,17 @@ def sparing(store: Store, fetch: Fetch, now: datetime) -> Fetch:
     return get
 
 
+def _learn_details(store: Store, fetch: Fetch, now: datetime) -> None:
+    """Look up weights, and where things fell, in GCAT, asking for each of its files at most once a day."""
+    lacking = store.lacking_details(now, GCAT_LOOK_BACK)
+    for url in files_for(lacking):
+        asked = store.download(url)
+        if asked and now - asked[0] < BETWEEN_GCAT:
+            continue
+        store.save_download(url, now, None)
+        store.save_details(parse_details(fetch(url), lacking))
+
+
 def _refresh(orbits: list[Orbit], newest: Newest) -> list[Orbit]:
     """Each orbit, or a newer one if there is one. The listed name stays."""
     newer = {o.norad: o for o in newest([o.norad for o in orbits])}
@@ -93,7 +108,7 @@ def _refresh(orbits: list[Orbit], newest: Newest) -> list[Orbit]:
 
 
 def run_once(store: Store, fetch: Fetch, now: datetime, newest: Newest | None = None,
-             reports: Reports | None = None) -> RunResult:
+             reports: Reports | None = None, gcat: Fetch | None = None) -> RunResult:
     run_id = store.start_run()
     result = RunResult()
     notes = []
@@ -163,6 +178,14 @@ def run_once(store: Store, fetch: Fetch, now: datetime, newest: Newest | None = 
             not_due += 1
             store.mark_check(orbit.norad, "not_due")
 
+    try:  # after the predictions, which do not need it
+        if gcat:
+            _learn_details(store, gcat, now)
+    except Exception as e:  # the predictions are saved by now, and the run must still be marked as finished
+        notes.append(f"GCAT: {e}")
+    for norad, name, mass_kg in store.weights():
+        store.save_verdict(norad, judge(name, mass_kg))
+
     store.forget_orbits(now - KEEP_ORBITS)
     notes += [f"{norad}: {reason}" for norad, reason in result.skipped.items()]
     nothing_worked = result.skipped and not result.saved and not not_due
@@ -173,14 +196,14 @@ def run_once(store: Store, fetch: Fetch, now: datetime, newest: Newest | None = 
 
 
 def main(store: Store, fetch: Fetch, now: datetime, newest: Newest | None = None,
-         reports: Reports | None = None) -> int:
+         reports: Reports | None = None, gcat: Fetch | None = None) -> int:
     if last := store.last_run():
         started, status = last
         gap = BETWEEN_RUNS if status in ("ok", "partial") else BETWEEN_DOWNLOADS  # after trouble, wait longer
         if now - started < gap:
             print(f"last run started {started:%Y-%m-%d %H:%M} UTC, less than {gap} ago; nothing to do")
             return 0
-    result = run_once(store, sparing(store, fetch, now), now, newest, reports)
+    result = run_once(store, sparing(store, fetch, now), now, newest, reports, gcat)
     print(f"{result.status}: {result.saved} predictions saved" + (f"; {result.note}" if result.note else ""))
     return 1 if result.status == "failed" else 0
 
@@ -191,5 +214,5 @@ if __name__ == "__main__":
     with Store(os.environ["DATABASE_URL"]) as s:
         now = datetime.now(timezone.utc)
         if session:
-            sys.exit(main(s, fetch, now, partial(newest_orbits, session), partial(fall_reports, session)))
-        sys.exit(main(s, fetch, now))
+            sys.exit(main(s, fetch, now, partial(newest_orbits, session), partial(fall_reports, session), fetch))
+        sys.exit(main(s, fetch, now, gcat=fetch))

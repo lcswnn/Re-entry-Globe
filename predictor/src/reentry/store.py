@@ -12,6 +12,8 @@ from psycopg.types.json import Jsonb
 
 from .airspace import Chance, Moment
 from .decay import Falls, PathPoint, TrackPoint
+from .gcat import Details
+from .pieces import Verdict
 from .sources import CatalogEntry, Orbit, Weather
 from .spacetrack import FallReport
 
@@ -152,6 +154,32 @@ class Store:
 
     def reported_down(self) -> set[int]:
         return {n for (n,) in self._db.execute("select norad from fall_reports")}
+
+    def lacking_details(self, now: datetime, look_back: timedelta) -> set[int]:
+        """Objects that GCAT may still have news of: no weight yet, or fallen lately with no public word of where."""
+        return {n for (n,) in self._db.execute(
+            """select o.norad from objects o left join public_falls f on f.norad = o.norad
+               cross join lateral (select coalesce(o.decayed_on::timestamp at time zone 'UTC', o.reported_down_at) as down_at) d
+               where o.kind in ('stage', 'satellite') and (d.down_at is null or d.down_at > %s)
+                 and (o.mass_kg is null or d.down_at is not null and f.lon is null)""", (now - look_back,))}
+
+    def save_details(self, details: list[Details]) -> None:
+        with self.together():
+            for d in details:
+                self._db.execute("update objects set mass_kg = coalesce(%s, mass_kg) where norad = %s", (d.mass_kg, d.norad))
+                if d.fall:
+                    self._db.execute(
+                        """insert into public_falls (norad, fell_at, lon, lat) values (%s, %s, %s, %s) on conflict (norad)
+                           do update set fell_at = excluded.fell_at, lon = excluded.lon, lat = excluded.lat""",
+                        (d.norad, d.fall.at, d.fall.lon, d.fall.lat))
+
+    def weights(self) -> list[tuple[int, str, float | None]]:
+        return self._db.execute("select norad, name, mass_kg from objects where kind in ('stage', 'satellite')").fetchall()
+
+    def save_verdict(self, norad: int, verdict: Verdict) -> None:
+        """Whether pieces are likely to reach the ground."""
+        find = verdict.find and Jsonb({"where": verdict.find.where, "year": verdict.find.year, "sure": verdict.find.sure})
+        self._db.execute("update objects set pieces = %s, found = %s where norad = %s", (verdict.chance, find, norad))
 
     def last_run(self) -> tuple[datetime, str | None] | None:
         """When it started and how it ended. No ending means it broke off."""
