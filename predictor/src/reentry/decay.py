@@ -3,20 +3,20 @@
 Air drag shrinks the orbit and makes it rounder. The object's drag factor comes from
 how fast it has been sinking, and each run varies that factor.
 
-Within this model, multiplying the drag factor by f makes everything happen f
-times sooner: time, laps flown and orbit drift are all divided by f at every
-height. So one descent is worked out in full, and every run is that descent
-rescaled. This gives the same answer as stepping each run separately.
+Every run passes through the same shrinking orbits, one after the other. What
+differs is how long each takes, which depends on the run's drag factor and on
+the air at that moment: storms on the Sun thicken it for a day or two. So the
+orbits are worked out once, and all runs step through them together.
 """
 
 import math
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, time, timedelta, timezone
 
 import numpy as np
 
-from .atmosphere import EARTH_RADIUS, J2, DensityTable
+from .atmosphere import EARTH_RADIUS, J2, Air, DensityTable
 from .sources import Orbit
 
 MU = 398600.4418  # km3/s2
@@ -77,14 +77,9 @@ class TrackPoint:
 
 
 @dataclass(frozen=True)
-class _Descent:
-    """The fall from the starting orbit until its low point is at END_KM, for a drag factor of 1 m2/kg.
-
-    Times and angles for another drag factor are these divided by it.
-    """
+class _Flight:
+    """When each run reached the end or, with every step kept, each step (rows) of each run (columns)."""
     seconds: np.ndarray
-    a: np.ndarray  # half the orbit's long axis, km
-    ecc: np.ndarray
     turned: np.ndarray  # radians travelled around the orbit (mean anomaly)
     swung: np.ndarray  # radians the low point has moved round within the orbit's plane
     drifted: np.ndarray  # radians the plane itself has swung
@@ -98,57 +93,129 @@ def _start_radius(orbit: Orbit) -> float:
 _COS_E = np.cos((np.arange(64) + 0.5) * math.pi / 64)  # points around half the orbit; the other half mirrors it
 
 
-def _shrinking(a: float, ecc: float, table: DensityTable) -> tuple[float, float]:
-    """How fast drag shrinks and rounds the orbit, averaged over a lap: km/s and 1/s, for a drag factor of 1."""
+def _shrinking(a, ecc, table: DensityTable):
+    """How fast drag shrinks and rounds the orbit, averaged over a lap: km/s and 1/s, for a drag factor of 1 m2/kg.
+    Takes one orbit or many.
+    """
+    a, ecc = np.asarray(a, dtype=float)[..., None], np.asarray(ecc, dtype=float)[..., None]
     w = 1 - ecc * _COS_E
     speed = np.sqrt(MU * (2 / (a * w) - 1 / a))
     push = w * table.at(a * w - EARTH_RADIUS) * speed * 1e3
-    return float((push * speed**2).mean()) * a * a / MU, float((push * (ecc + (_COS_E - ecc) / w)).mean())
+    return (push * speed**2).mean(-1) * a[..., 0]**2 / MU, (push * (ecc + (_COS_E - ecc) / w)).mean(-1)
 
 
-def _descend(orbit: Orbit, table: DensityTable) -> _Descent:
-    a, ecc = _start_radius(orbit), orbit.ecc
-    end = EARTH_RADIUS + END_KM
-    cos_i = math.cos(math.radians(orbit.inc))
-    rows = [(0.0, a, ecc, 0.0, 0.0, 0.0)]
-    while a * (1 - ecc) > end:
-        step = max(0.2, 0.02 * a * ecc)  # km; a stretched orbit's low point changes far more slowly than its size
-        down, rounder = _shrinking(a, ecc, table)
-        mid, mid_ecc = a - step / 2, max(0.0, ecc - step / 2 * rounder / down)
-        down, rounder = _shrinking(mid, mid_ecc, table)
-        dt = step / down
-        n = math.sqrt(MU / mid**3)
-        bulge = 0.75 * J2 * n * (EARTH_RADIUS / (mid * (1 - mid_ecc**2))) ** 2
-        t, _, _, turned, swung, drifted = rows[-1]
-        a, ecc = a - step, max(0.0, ecc - step * rounder / down)
-        rows.append((t + dt, a, ecc, turned + n * dt, swung + bulge * (5 * cos_i**2 - 1) * dt,
-                     drifted - 2 * bulge * cos_i * dt))
-    table_of = np.array(rows)
-    low = table_of[:, 1] * (1 - table_of[:, 2])
-    if len(rows) > 1:  # stop exactly at the end height
-        k = (low[-2] - end) / (low[-2] - low[-1])
-        table_of[-1] = table_of[-2] + k * (table_of[-1] - table_of[-2])
-    return _Descent(*table_of.T)
+class _Descent:
+    """The orbits passed through from the starting one until the low point is at END_KM.
+
+    How the orbit rounds out on the way depends on the air only through how it thins with height, which
+    changes little from day to day, so the starting day's air decides it.
+    """
+
+    def __init__(self, orbit: Orbit, air: Air):
+        self._air = air
+        noon = datetime.combine(orbit.epoch.date(), time(12), timezone.utc)
+        self._day0 = orbit.epoch.date()
+        self._start = (orbit.epoch - noon) / timedelta(days=1)  # days from day0's noon to the orbit's epoch
+        table = air.at(orbit.epoch)
+        a, ecc = _start_radius(orbit), orbit.ecc
+        end = EARTH_RADIUS + END_KM
+        rows, middles = [(a, ecc)], []
+        while a * (1 - ecc) > end:
+            step = max(0.2, 0.02 * a * ecc)  # km; a stretched orbit's low point changes far more slowly than its size
+            down, rounder = _shrinking(a, ecc, table)
+            mid, mid_ecc = a - step / 2, max(0.0, ecc - step / 2 * rounder / down)
+            down, rounder = _shrinking(mid, mid_ecc, table)
+            a, ecc = a - step, max(0.0, ecc - step * rounder / down)
+            rows.append((a, ecc))
+            middles.append((mid, mid_ecc, step))
+        rows, middles = np.array(rows, dtype=float), np.array(middles, dtype=float).reshape(-1, 3)
+        if len(middles):  # stop exactly at the end height
+            low = rows[:, 0] * (1 - rows[:, 1])
+            k = (low[-2] - end) / (low[-2] - low[-1])
+            rows[-1] = rows[-2] + k * (rows[-1] - rows[-2])
+            middles[-1, 2] *= k
+        self.a, self.ecc = rows.T  # half the orbit's long axis in km, and how stretched it is
+        self._mid, self._mid_ecc, self._km = middles.T
+        cos_i = math.cos(math.radians(orbit.inc))
+        self._turning = np.sqrt(MU / self._mid**3)
+        bulge = 0.75 * J2 * self._turning * (EARTH_RADIUS / (self._mid * (1 - self._mid_ecc**2))) ** 2
+        self._swinging, self._drifting = bulge * (5 * cos_i**2 - 1), -2 * bulge * cos_i
+        self._paces: dict[date, np.ndarray] = {}
+
+    def _pace_on(self, day: date) -> np.ndarray:
+        """Steps per second for a drag factor of 1, in the air of that day's noon."""
+        day = self._air.weather.nearest(day)
+        if day not in self._paces:
+            self._paces[day] = _shrinking(self._mid, self._mid_ecc, self._air.on(day))[0] / self._km
+        return self._paces[day]
+
+    def _pace_at(self, step: int, seconds: np.ndarray) -> np.ndarray:
+        """The same for one step, that many seconds after the orbit's epoch."""
+        days = np.clip(seconds / 86400 + self._start, -LONGEST_DAYS, 3 * LONGEST_DAYS)
+        whole = np.floor(days).astype(int)
+        first, last = int(whole.min()), int(whole.max())
+        pace = np.array([self._pace_on(self._day0 + timedelta(days=n))[step] for n in range(first, last + 2)])
+        share = days - whole
+        return (1 - share) * pace[whole - first] + share * pace[whole - first + 1]
+
+    def fly(self, drags, every_step: bool = False) -> _Flight:
+        """Step through the orbits with each of these drag factors, in m2/kg."""
+        drags = np.atleast_1d(np.asarray(drags, dtype=float))
+        now = np.zeros((4, len(drags)))
+        kept = [now]
+        for k in range(len(self._mid)):
+            half = 0.5 / (drags * self._pace_at(k, now[0]))
+            dt = 1 / (drags * self._pace_at(k, now[0] + half))  # the air halfway through the step
+            now = now + dt * np.array([1, self._turning[k], self._swinging[k], self._drifting[k]])[:, None]
+            if every_step:
+                kept.append(now)
+        return _Flight(*(np.array(kept).transpose(1, 0, 2) if every_step else now))
+
+    def drag_for(self, hours, near: float) -> np.ndarray:
+        """The drag factors that end the fall after these many hours. `near` is a rough guess at them."""
+        hours = np.atleast_1d(np.asarray(hours, dtype=float))
+        spread = np.exp(np.linspace(-1, 1, 41))
+        for _ in range(8):
+            tried = near * spread
+            took = self.fly(tried).seconds / 3600
+            if took[-1] <= hours.min() and hours.max() <= took[0]:
+                break
+            near *= took[20] / math.sqrt(hours.min() * hours.max())
+            spread = np.exp(np.linspace(-1, 1, 41) * (1 + abs(math.log(hours.max() / hours.min()))))
+        drags = np.exp(np.interp(-np.log(hours), -np.log(took), np.log(tried)))
+        for _ in range(3):  # then close in: the time is nearly inverse to the drag
+            drags *= self.fly(drags).seconds / 3600 / hours
+        return drags
+
+    def drag_shown(self, when: np.ndarray, sizes: np.ndarray) -> float | None:
+        """The drag factor that shrank the orbit as seen: `sizes` (a, in km) at `when` (seconds from the orbit's epoch)."""
+        order = np.argsort(when)
+        when, sizes = when[order], sizes[order]
+        shrunk = np.minimum.accumulate(sizes)
+        passed = np.interp(-self._mid, -shrunk, when)  # when it went through each step, by those sightings
+        took = np.array([1 / self._pace_at(k, np.array([t]))[0] for k, t in enumerate(passed)])
+        reached = np.interp(-sizes, -self.a, np.append(0, np.cumsum(took)))  # time to get there at drag 1
+        i, j = np.triu_indices(len(when), 1)
+        gap = when[j] - when[i]
+        far = gap >= SHORTEST_GAP.total_seconds()  # closer pairs are mostly noise
+        if not far.any():
+            return None
+        return float(np.median((reached[j] - reached[i])[far] / gap[far]))  # the median ignores a few bad orbits
 
 
-def _measured_drag(orbit: Orbit, table: DensityTable, earlier: Sequence[Orbit]) -> float:
+def _measured_drag(orbit: Orbit, air: Air, earlier: Sequence[Orbit]) -> float:
     """Drag factor in m2/kg. The published rate of decay, corrected for its lag, gives one estimate,
     and how far the orbit really shrank over the last two days gives another. On past falls their average beat either alone.
     """
     a = _start_radius(orbit)
-    published = PUBLISHED_LAG * 2 / 3 * a * 2 * orbit.ndot / orbit.mean_motion / 86400 / _shrinking(a, orbit.ecc, table)[0]
+    published = float(PUBLISHED_LAG * 2 / 3 * a * 2 * orbit.ndot / orbit.mean_motion / 86400
+                      / _shrinking(a, orbit.ecc, air.at(orbit.epoch))[0])
     recent = [o for o in earlier if timedelta(0) < orbit.epoch - o.epoch <= HISTORY] + [orbit]
     highest = max(recent, key=_start_radius)
-    d = _descend(highest, table)
-    when = np.array([(o.epoch - orbit.epoch).total_seconds() for o in recent])
-    reached = np.interp([-_start_radius(o) for o in recent], -d.a, d.seconds)  # time to get there at drag 1
-    i, j = np.triu_indices(len(recent), 1)
-    gap = when[j] - when[i]
-    far = np.abs(gap) >= SHORTEST_GAP.total_seconds()  # closer pairs are mostly noise
-    if not far.any():
-        return published
-    seen = float(np.median((reached[j] - reached[i])[far] / gap[far]))  # the median ignores a few bad orbits
-    return math.sqrt(published * seen) if seen > 0 else published
+    d = _Descent(highest, air)
+    seen = d.drag_shown(np.array([(o.epoch - highest.epoch).total_seconds() for o in recent]),
+                        np.array([_start_radius(o) for o in recent]))
+    return math.sqrt(published * seen) if seen and seen > 0 else published
 
 
 def _sidereal(epoch: datetime, seconds: np.ndarray) -> np.ndarray:
@@ -187,11 +254,11 @@ def _problem(orbit: Orbit) -> str | None:
     return None
 
 
-def _end_places(orbit: Orbit, d: _Descent, drags: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-    return _place(orbit, *(x[-1] / drags for x in (d.seconds, d.turned, d.swung, d.drifted)), d.ecc[-1])
+def _end_places(orbit: Orbit, d: _Descent, f: _Flight) -> tuple[np.ndarray, np.ndarray]:
+    return _place(orbit, f.seconds, f.turned, f.swung, f.drifted, d.ecc[-1])
 
 
-def simulate(orbit: Orbit, table: DensityTable, runs: int = 4000, seed: int = 1,
+def simulate(orbit: Orbit, air: Air, runs: int = 4000, seed: int = 1,
              sigma: float = SIGMA, drag: float | None = None, after_h: float = 0,
              earlier: Sequence[Orbit] = ()) -> Falls | Skipped:
     """Simulate many falls. With after_h, the object is known to be still up that many hours after its
@@ -200,55 +267,57 @@ def simulate(orbit: Orbit, table: DensityTable, runs: int = 4000, seed: int = 1,
     """
     if reason := _problem(orbit):
         return Skipped(reason)
-    d = _descend(orbit, table)
-    drag = drag or _measured_drag(orbit, table, earlier)
-    nominal_h = d.seconds[-1] / drag / 3600
-    if nominal_h > LONGEST_DAYS * 24:
+    d = _Descent(orbit, air)
+    drag = drag or _measured_drag(orbit, air, earlier)
+    if d.fly(drag).seconds[0] > LONGEST_DAYS * 86400:
         return NotDue(f"not due within {LONGEST_DAYS} days")
     rng = np.random.default_rng(seed)
     factor = np.exp(rng.normal(0, sigma, runs))
     factor[0] = 1
-    if after_h <= np.percentile(nominal_h / factor, 97.5):
-        kept = factor[nominal_h / factor > after_h]
-        if len(kept) < runs:
-            while len(kept) < runs:
-                more = np.exp(rng.normal(0, sigma, runs))
-                kept = np.append(kept, more[nominal_h / more > after_h])
-            factor = kept[:runs]
-            factor[0] = np.median(factor)
-    drags = drag * factor
-    seconds = d.seconds[-1] / drags
-    lon, lat = _end_places(orbit, d, drags)
-    hours = seconds / 3600
+    flight = d.fly(drag * factor)
+    if after_h and flight.seconds.min() <= after_h * 3600 <= np.percentile(flight.seconds, 97.5):
+        most = d.drag_for(after_h, drag)[0] / drag  # any more drag, and it would be down already
+        kept = factor[factor < most]
+        while len(kept) < runs:
+            more = np.exp(rng.normal(0, sigma, runs))
+            kept = np.append(kept, more[more < most])
+        factor = kept[:runs]
+        factor[0] = np.median(factor)
+        flight = d.fly(drag * factor)
+    lon, lat = _end_places(orbit, d, flight)
+    hours = flight.seconds / 3600
     low, high = (float(x) for x in np.percentile(hours, [2.5, 97.5]))
     return Falls(hours, lon, lat, Spot(float(hours[0]), float(lon[0]), float(lat[0])),
-                 low, high, (high - low) / 2, float(drags[0]), sigma)
+                 low, high, (high - low) / 2, float(drag * factor[0]), sigma)
 
 
-def possible_path(orbit: Orbit, table: DensityTable, falls: Falls, earlier: Sequence[Orbit] = ()) -> list[PathPoint]:
+def possible_path(orbit: Orbit, air: Air, falls: Falls, earlier: Sequence[Orbit] = ()) -> list[PathPoint]:
     """Where it would fall for each minute of the window, weighted by how likely that minute is."""
-    d = _descend(orbit, table)
+    d = _Descent(orbit, air)
     hours = falls.low_h + np.arange(int((falls.high_h - falls.low_h) * 60) + 1) / 60
-    drags = d.seconds[-1] / (hours * 3600)
-    lon, lat = _end_places(orbit, d, drags)
-    factor = drags / _measured_drag(orbit, table, earlier)
-    weight = np.exp(-np.log(factor) ** 2 / (2 * falls.sigma**2)) / hours
+    drags = d.drag_for(hours, falls.drag)
+    lon, lat = _end_places(orbit, d, d.fly(drags))
+    factor = np.log(drags / _measured_drag(orbit, air, earlier))
+    weight = np.exp(-factor ** 2 / (2 * falls.sigma**2)) * np.abs(np.gradient(factor, hours) if len(hours) > 1 else 1)
     weight /= weight.sum()
     return [PathPoint(*map(float, p)) for p in zip(hours, lon, lat, weight)]
 
 
-def nominal_track(orbit: Orbit, table: DensityTable, ends_at_h: float | None = None,
+def nominal_track(orbit: Orbit, air: Air, ends_at_h: float | None = None,
                   earlier: Sequence[Orbit] = ()) -> list[TrackPoint]:
     """The most likely fall: a point every 2 minutes, then the end.
 
     For a past fall, ends_at_h gives the true time, and the drag is set to match it.
     """
-    d = _descend(orbit, table)
-    drag = d.seconds[-1] / (ends_at_h * 3600) if ends_at_h else _measured_drag(orbit, table, earlier)
-    last = d.seconds[-1] / drag
-    seconds = np.append(np.arange(0, last - 1e-6, 120), last)
-    turned, swung, drifted = (np.interp(seconds * drag, d.seconds, y) / drag for y in (d.turned, d.swung, d.drifted))
-    a, ecc = (np.interp(seconds * drag, d.seconds, y) for y in (d.a, d.ecc))
+    d = _Descent(orbit, air)
+    drag = _measured_drag(orbit, air, earlier)
+    if ends_at_h:
+        drag = d.drag_for(ends_at_h, drag)[0]
+    f = d.fly(drag, every_step=True)
+    passed = f.seconds[:, 0]
+    seconds = np.append(np.arange(0, passed[-1] - 1e-6, 120), passed[-1])
+    turned, swung, drifted = (np.interp(seconds, passed, y[:, 0]) for y in (f.turned, f.swung, f.drifted))
+    a, ecc = (np.interp(seconds, passed, y) for y in (d.a, d.ecc))
     lon, lat = _place(orbit, seconds, turned, swung, drifted, ecc)
     height = a * _around(math.radians(orbit.mean_anom) + turned, ecc)[1] - EARTH_RADIUS
     return [TrackPoint(*map(float, p)) for p in zip(seconds / 3600, lon, lat, height)]

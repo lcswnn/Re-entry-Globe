@@ -12,10 +12,10 @@ from psycopg.types.json import Jsonb
 
 from .airspace import Chance, Moment
 from .decay import Falls, PathPoint, TrackPoint
-from .sources import CatalogEntry, Orbit, SpaceWeather
+from .sources import CatalogEntry, Orbit, Weather
 from .spacetrack import FallReport
 
-MODEL = "physics-4"
+MODEL = "physics-5"
 SUPABASE_CA = Path(__file__).parents[3] / "db" / "supabase-ca.crt"
 
 
@@ -35,6 +35,13 @@ def _orbit_json(o: Orbit) -> Jsonb:
 def _orbit_from(norad: int, name: str, o: dict) -> Orbit:
     return Orbit(norad, name, datetime.fromisoformat(o["epoch"]), o["meanMotion"], o["ecc"], o["inc"], o["raan"],
                  o["argp"], o["meanAnom"], o["ndot"])
+
+
+def _weather_json(weather: Weather, epoch: datetime, until: datetime) -> Jsonb:
+    """Solar activity on the orbit's day and, under "days", on every day that shaped the prediction, from the first."""
+    first = epoch.date() - timedelta(days=3)  # drag is measured over the 2 days before
+    days = [weather.on(first + timedelta(days=i)) for i in range((until.date() - first).days + 2)]
+    return Jsonb(asdict(weather.on(epoch.date())) | {"first": first.isoformat(), "days": [[d.f107, d.f107a, d.ap] for d in days]})
 
 
 def _after(orbit: Orbit, hours: float) -> datetime:
@@ -93,14 +100,14 @@ class Store:
         """Record why the newest run gave a known object no new prediction: not_due or unusable."""
         self._db.execute("update objects set last_check = %s where norad = %s", (outcome, norad))
 
-    def save_prediction(self, run_id: int, orbit: Orbit, weather: SpaceWeather, falls: Falls,
+    def save_prediction(self, run_id: int, orbit: Orbit, weather: Weather, falls: Falls,
                         chances: list[Chance], seed: int = 1) -> int:
         spot = falls.nominal
         return self._db.execute(
             """insert into predictions (run_id, norad, orbit, weather, model, seed, nominal_at, low_at, high_at,
                                         margin_h, lon, lat, chances, drag)
                values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) returning id""",
-            (run_id, orbit.norad, _orbit_json(orbit), Jsonb(asdict(weather)), MODEL, seed, _after(orbit, spot.hours),
+            (run_id, orbit.norad, _orbit_json(orbit), _weather_json(weather, orbit.epoch, _after(orbit, falls.high_h)), MODEL, seed, _after(orbit, spot.hours),
              _after(orbit, falls.low_h), _after(orbit, falls.high_h), falls.margin_h, spot.lon, spot.lat,
              Jsonb([asdict(c) for c in chances]), falls.drag)).fetchone()[0]
 

@@ -113,9 +113,11 @@ The visitor clicks through each step at their own pace while the camera moves an
 2. 3 November 2022: Europe's aviation safety agency (EASA) issues its bulletin.
 3. The possible path crosses southern Europe.
 4. Spain and France restrict airspace, and the delays build.
-5. **The visitor makes the call: OPEN or CLOSE.**
-6. The reveal, in order: what the model says, what Spain and France did, and where the stage fell: the Pacific, at 10:01 UTC.
-7. Why the model's chance was so low.
+5. **The visitor makes the call: OPEN or CLOSE,** with the model's chance for that pass in front of them (1 in 125) and the level at which the UK considers closing (1 in 20).
+6. The reveal: the visitor's call, what Spain and France did, the model's best guess at the time (10:22 UTC), and when it really fell: over the Pacific, at 10:01 UTC.
+7. Why they closed for so small a chance.
+
+Until 27 December 2026 the reveal showed the model's percentage beside the two calls, which made it look like a verdict. The owner approved moving it before the choice. The percentages use 200,000 simulated falls, because 4,000 are too few for chances this small.
 
 The verdict must be the model's genuine output, using only information available at the time. It must not be tuned to suit the story. Where sources disagree, the step shows both figures.
 
@@ -255,7 +257,7 @@ This section is **Proposed** engineering detail for the decisions above.
 ### From orbit data to percentages
 
 1. Fetch the latest orbit data and select tracked objects expected to fall soon.
-2. Estimate drag from each object's recent orbital decay, then simulate its descent with an atmosphere model driven by solar activity. A standard SGP4 propagation alone is not a re-entry predictor.
+2. Estimate drag from each object's recent orbital decay, then simulate its descent with an atmosphere model driven by solar activity, measured and then forecast day by day; see [the fifth model](backtest-physics-5.md). A standard SGP4 propagation alone is not a re-entry predictor.
 3. Repeat thousands of times with varied drag and atmospheric density. Each run gives one possible time and place.
 4. Airspace chance is the share of runs that come down over that airspace. City odds use the same runs with surviving-debris estimates.
 5. Save the inputs, model version, window and percentages with a timestamp. Never edit a saved prediction.
@@ -329,7 +331,7 @@ This section is **Proposed**, within the chosen stack.
 
 - Save predictions from step 1, so the scorecard has real history by step 3.
 - Until step 2, live objects show levels but no OPEN or CLOSE verdict.
-- The demo's verdict needs traffic figures for 4 November 2022. If they cannot be sourced by step 1, show the airspace chance and add the verdict in step 2.
+- The demo's verdict needs traffic figures for 4 November 2022. If they cannot be sourced by step 1, show the airspace chance and add the verdict in step 2. (Settled 27 December 2026: the chance is far below 5%, so the demo shows it beside that level and gives no verdict.)
 - **Proposed:** time dial and How it works in step 1; city odds and "Is it near me?" in step 2.
 
 ## Verified facts
@@ -337,7 +339,7 @@ This section is **Proposed**, within the chosen stack.
 - The UK's Civil Aviation Authority is notified above 1%, and closure is considered above 5%. The 2022 closures delayed 645 aircraft by an average of 29 minutes. Both are from [Wright, Boley and Byers, 2025](https://pmc.ncbi.nlm.nih.gov/articles/PMC11757734/).
 - A [2023 UK government notice](https://www.contractsfinder.service.gov.uk/Notice/Attachment/7530b57c-418e-41e0-8b4c-9be6a2121e19) describes the same levels. No current policy text was found.
 - A [paper submitted to ICAO](https://www.icao.int/sites/default/files/Meetings/a42/Documents/WP/wp_615_en.pdf) says a warning 10 hours ahead would cover a quarter of the world's navigable airspace.
-- [EASA's bulletin](https://ad.easa.europa.eu/blob/EASA_SIB_2022_09_withdrawn.pdf/SIB_2022-09_1) was issued on 3 November 2022 and has since been withdrawn.
+- [EASA's bulletin](https://ad.easa.europa.eu/blob/EASA_SIB_2022_09_withdrawn.pdf/SIB_2022-09_1) was issued on 3 November 2022 and has since been withdrawn. It gave a window (08:03 to 18:37 UTC) and when the stage would be over each airspace, but no chance of a fall over any of them. No published figure was found from Spain or France either. Spread evenly over the window, its times come to about 1.1% for Spain and 0.1% for France; that sum is ours.
 - Spain's full restriction is reported as [09:38 to 10:18](https://www.aerotime.aero/articles/32577-spain-france-airspace-closure) local time.
 - The stage fell over the south-central Pacific at [10:01 UTC](https://spacenews.com/long-march-5b-stage-reenters-over-pacific-ocean-after-forcing-airspace-closures-in-europe/), which was 11:01 in Spain, about 43 minutes after that reported reopening.
 - Sources conflict on France's timing and on flight counts: some report about 300 affected flights in Spain, against 645 delayed in total.

@@ -1,4 +1,4 @@
-"""Air density by height, averaged around an orbit.
+"""Air density by height, averaged around an orbit, day by day.
 
 Heights elsewhere in the model are an orbit's size less Earth's radius at the equator. The air an object
 really meets depends on its height above sea level, which differs for two reasons, both handled here:
@@ -8,12 +8,12 @@ decides the last hours.
 """
 
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import date, datetime, time, timedelta, timezone
 
 import numpy as np
 import pymsis
 
-from .sources import SpaceWeather
+from .sources import SpaceWeather, Weather
 
 EARTH_RADIUS = 6378.137  # km, at the equator
 POLES_LOWER = 21.385  # km
@@ -51,3 +51,27 @@ def density_table(inc: float, when: datetime, sw: SpaceWeather) -> DensityTable:
         out = pymsis.calculate(day, [lon], [lat], _HEIGHTS + gain, [sw.f107], [sw.f107a], [[sw.ap] * 7], version=2.1)
         total += out.reshape(len(_HEIGHTS), -1)[:, 0]  # column 0 is total mass density
     return DensityTable(np.log(total / _POINTS))
+
+
+class Air:
+    """The air one orbit meets. It swells and shrinks with the Sun's activity, so there is a table for each day's
+    noon, worked out when first needed. In between, it changes evenly."""
+
+    def __init__(self, inc: float, weather: Weather):
+        self.weather = weather
+        self._inc = inc
+        self._tables: dict[date, DensityTable] = {}
+
+    def on(self, day: date) -> DensityTable:
+        day = self.weather.nearest(day)
+        if day not in self._tables:
+            noon = datetime.combine(day, time(12), timezone.utc)
+            self._tables[day] = density_table(self._inc, noon, self.weather.on(day))
+        return self._tables[day]
+
+    def at(self, when: datetime) -> DensityTable:
+        """The table for a moment."""
+        since_noon = when - timedelta(hours=12)
+        share = (since_noon - datetime.combine(since_noon.date(), time(), timezone.utc)) / timedelta(days=1)
+        a, b = self.on(since_noon.date()), self.on(since_noon.date() + timedelta(days=1))
+        return DensityTable((1 - share) * a.log_density + share * b.log_density)

@@ -14,11 +14,11 @@ from functools import partial
 from pathlib import Path
 
 from .airspace import Airspaces
-from .atmosphere import density_table
+from .atmosphere import Air
 from .classify import classify
 from .decay import NotDue, Skipped, nominal_track, possible_path, simulate
-from .sources import (CATALOG_URL, DECAYING_URL, ISS_URL, WEATHER_URL, CatalogEntry, Orbit, SourceError, SpaceWeather,
-                      fetch, parse_catalog, parse_orbits, parse_space_weather)
+from .sources import (CATALOG_URL, DECAYING_URL, ISS_URL, WEATHER_URL, CatalogEntry, Orbit, SourceError, Weather,
+                      fetch, parse_catalog, parse_orbits, parse_weather)
 from .spacetrack import FallReport, Session, fall_reports, newest_orbits
 from .store import Store
 
@@ -44,16 +44,16 @@ class RunResult:
 
 
 def _predict(store: Store, run_id: int, orbit: Orbit, entry: CatalogEntry | None, kind: str,
-             weather: SpaceWeather, air: Airspaces, now: datetime) -> str | None:
+             weather: Weather, airspaces: Airspaces, now: datetime) -> str | None:
     """Save one object's prediction. Returns why not, "" if it is simply not due yet, or None when saved.
 
     The object is not taken to be still up just because no fall has been reported: reports come hours late. So the
-    guess holds, but for small changes in solar activity, until a newer orbit arrives, and the site says how likely it is to be down already.
+    guess holds, but for small changes in measured or forecast solar activity, until a newer orbit arrives, and the site says how likely it is to be down already.
     """
-    table = density_table(orbit.inc, orbit.epoch, weather)
+    air = Air(orbit.inc, weather)
     store.save_orbit(orbit)
     earlier = store.recent_orbits(orbit.norad)
-    falls = simulate(orbit, table, earlier=earlier)
+    falls = simulate(orbit, air, earlier=earlier)
     if isinstance(falls, NotDue):
         return ""
     if isinstance(falls, Skipped):
@@ -61,12 +61,12 @@ def _predict(store: Store, run_id: int, orbit: Orbit, entry: CatalogEntry | None
     if orbit.epoch + timedelta(hours=falls.nominal.hours) > now + DUE_WITHIN:
         return ""
     placeable = falls.margin_h <= PLACEABLE_MARGIN_H
-    path = possible_path(orbit, table, falls, earlier) if placeable else []
-    track = nominal_track(orbit, table, ends_at_h=falls.nominal.hours) if placeable else []
+    path = possible_path(orbit, air, falls, earlier) if placeable else []
+    track = nominal_track(orbit, air, ends_at_h=falls.nominal.hours) if placeable else []
     with store.together():
         store.save_object(orbit, entry, kind)
-        prediction = store.save_prediction(run_id, orbit, weather, falls, air.chances(falls))
-        store.save_path(orbit.norad, orbit, prediction, path, track, air.moments(falls) if placeable else [])
+        prediction = store.save_prediction(run_id, orbit, weather, falls, airspaces.chances(falls))
+        store.save_path(orbit.norad, orbit, prediction, path, track, airspaces.moments(falls) if placeable else [])
     return None
 
 
@@ -102,7 +102,7 @@ def run_once(store: Store, fetch: Fetch, now: datetime, newest: Newest | None = 
         if not orbits:
             raise SourceError("the list of falling objects is empty")
         catalog = parse_catalog(fetch(CATALOG_URL))
-        weather = parse_space_weather(fetch(WEATHER_URL), now.date())
+        weather = parse_weather(fetch(WEATHER_URL), now.date())
     except SourceError as e:
         result.status, result.note = "failed", str(e)
         store.finish_run(run_id, result.status, result.note)
@@ -120,7 +120,7 @@ def run_once(store: Store, fetch: Fetch, now: datetime, newest: Newest | None = 
         if entry and entry.decayed:
             store.mark_decayed(norad, entry.decayed)
 
-    air = Airspaces.load(AIRSPACES)
+    airspaces = Airspaces.load(AIRSPACES)
     not_due = 0
     tracked = []
     for orbit in orbits:
@@ -151,7 +151,7 @@ def run_once(store: Store, fetch: Fetch, now: datetime, newest: Newest | None = 
         entry = catalog.get(orbit.norad)
         kind = classify(orbit, entry)
         try:
-            problem = _predict(store, run_id, orbit, entry, kind, weather, air, now)
+            problem = _predict(store, run_id, orbit, entry, kind, weather, airspaces, now)
         except Exception as e:  # one object must not stop the rest; the reason is recorded
             problem = f"{type(e).__name__}: {e}"
         if problem is None:

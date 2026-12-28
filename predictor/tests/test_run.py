@@ -247,7 +247,7 @@ def test_orbits_are_kept_and_used_to_measure_drag(store, rows):
     f = feed()
     run_once(store, f, NOW)
     [first] = rows("select drag, model from predictions where norad = 5118")
-    assert first["model"] == "physics-4" and first["drag"] > 0
+    assert first["model"] == "physics-5" and first["drag"] > 0
     # A day later the orbit has shrunk further than its published rate explains.
     line = next(l for l in f.files[DECAYING_URL].splitlines() if ",5118," in l)
     moved = line.replace("2026-12-22T", "2026-12-23T").replace("16.21888435", "16.30")

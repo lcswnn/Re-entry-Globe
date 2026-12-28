@@ -6,11 +6,11 @@ import pytest
 from conftest import fixture_text
 
 from reentry.backtest import TEST_FROM, Case, Score, choose_sigma, final_falls, guess, known_by, score, split
-from reentry.sources import SpaceWeather, parse_orbits
+from reentry.sources import SpaceWeather, Weather, parse_orbits
 
 SL3 = next(o for o in parse_orbits(fixture_text("decaying.csv")) if o.norad == 5118)
 T0 = datetime(2025, 6, 1, tzinfo=timezone.utc)
-WEATHER = SpaceWeather(82.1, 104.6, 5)
+WEATHER = Weather(SL3.epoch.date(), (SpaceWeather(82.1, 104.6, 5),))
 
 
 def case(actual_h, nominal_h=100, low_h=80, high_h=120, norad=1):

@@ -26,7 +26,7 @@ create table if not exists predictions (
   norad       integer not null references objects,
   made_at     timestamptz not null default now(),
   orbit       jsonb not null,
-  weather     jsonb not null,
+  weather     jsonb not null,            -- solar activity on the orbit's day, and from physics-5 on each day used
   model       text not null,
   seed        integer not null,
   nominal_at  timestamptz not null,

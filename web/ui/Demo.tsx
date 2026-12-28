@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { STEPS } from "@/demo/steps";
-import { HINDCAST } from "@/lib/results";
+import { DEMO_LANDS, STEPS, oneIn } from "@/demo/steps";
+import { EUROPE, HINDCAST } from "@/lib/results";
 import { ADVICE, levelOf, oneDecimalPct } from "@/lib/view";
 import { PixelText } from "./pixels";
 import * as snd from "./sound";
@@ -31,8 +31,10 @@ function Teletype({ text, still }: { text: string; still: boolean }) {
   );
 }
 
-const { spain, france } = HINDCAST;
-const top = Math.max(spain, france);
+const { spain, france, spainWhileClosed, orbitAt, guess, low, high } = HINDCAST;
+const clock = (when: number) => new Date(when).toISOString().slice(11, 16);
+const lateMin = Math.round((guess - DEMO_LANDS) / 60_000);
+const orbitAgeH = Math.round((DEMO_LANDS - orbitAt) / 3_600_000);
 
 interface Props { step: number; call: Call | null; still: boolean; onStep: (step: number) => void; onCall: (call: Call) => void; onExit: () => void }
 
@@ -49,13 +51,22 @@ export function Demo({ step, call, still, onStep, onCall, onExit }: Props) {
         <div className="verdicts">
           <div><p>You said</p><PixelText text={call} level={call === "CLOSE" ? 2 : 0} /></div>
           <div><p>Spain and France</p><PixelText text="CLOSE" level={2} /></div>
-          <div><p>The model</p><PixelText text={oneDecimalPct(top)} level={levelOf(top)} /></div>
+          <div><p>Model said (UTC)</p><PixelText text={clock(guess)} level={0} /></div>
+          <div><p>Really fell (UTC)</p><PixelText text={clock(DEMO_LANDS)} level={0} /></div>
         </div>
       )}
       <Teletype key={step} text={s.text} still={still} />
-      {s.kind === "reveal" && <p className="why">The model&rsquo;s figure is the chance that it fell over Spain. {ADVICE}</p>}
+      {s.kind === "choice" && (
+        <div className="odds">
+          <PixelText text={oneIn(spainWhileClosed).toUpperCase()} level={levelOf(spainWhileClosed)} />
+          <p>The model&rsquo;s chance that it falls over Spain on this pass. The UK considers closing airspace at 1 in 20 (5%). {ADVICE}</p>
+        </div>
+      )}
+      {s.kind === "reveal" && (
+        <p className="why">The model was {lateMin} minutes late, from an orbit {orbitAgeH} hours old. Its window: {clock(low)} to {clock(high)}. This is only one fall, and still a quarter of a lap out: too far to say where. {ADVICE}</p>
+      )}
       {s.kind === "why" && (
-        <p className="why">Run on the last orbit published before 08:00 UTC that day, when the stage was still up. Chance it falls there: Spain {oneDecimalPct(spain)}, France {oneDecimalPct(france)}. Its full OPEN or CLOSE call arrives when flight data is added. {ADVICE}</p>
+        <p className="why">The model&rsquo;s chances from 08:00 UTC on, using the last orbit published by then: Spain {oneDecimalPct(spain)}, France {oneDecimalPct(france)}. Europe&rsquo;s warning gave a {EUROPE.windowH.toFixed(1)}-hour window and no chances. Spread evenly, that is about {oneDecimalPct(EUROPE.spain)} for Spain, by our sum. {ADVICE}</p>
       )}
       {s.sources.length > 0 && (
         <p className="src">

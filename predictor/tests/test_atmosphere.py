@@ -1,10 +1,10 @@
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 
 import numpy as np
 import pytest
 
-from reentry.atmosphere import density_table, height_gain
-from reentry.sources import SpaceWeather
+from reentry.atmosphere import Air, density_table, height_gain
+from reentry.sources import SpaceWeather, Weather
 
 TABLE = density_table(81.2, datetime(2026, 12, 22, 14, tzinfo=timezone.utc), SpaceWeather(82.1, 104.6, 5))
 
@@ -37,3 +37,13 @@ def test_a_polar_orbit_meets_thinner_air_low_down():
     flat, polar = density_table(5, when, sw), density_table(90, when, sw)
     ratio = polar.at(np.array([110., 250])) / flat.at(np.array([110., 250]))
     assert ratio[0] < 0.6 and ratio[0] < ratio[1]
+
+
+def test_air_thickens_in_a_storm_and_changes_evenly_between_noons():
+    weather = Weather(date(2026, 12, 21), (SpaceWeather(82.1, 104.6, 5), SpaceWeather(82.1, 104.6, 100)))
+    air, high = Air(81.2, weather), np.array([250.])
+    quiet, midnight, storm = (air.at(datetime(2026, 12, day, hour, tzinfo=timezone.utc)).at(high)[0]
+                              for day, hour in ((21, 12), (22, 0), (22, 12)))
+    assert 1.2 < storm / quiet < 1.7
+    assert midnight == pytest.approx((quiet * storm) ** 0.5)
+    assert air.at(datetime(2027, 1, 9, tzinfo=timezone.utc)).at(high)[0] == pytest.approx(storm)  # nothing later is known

@@ -7,7 +7,8 @@ import math
 import urllib.error
 import urllib.request
 from dataclasses import dataclass
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
+from statistics import fmean
 
 DECAYING_URL = "https://celestrak.org/NORAD/elements/gp.php?SPECIAL=DECAYING&FORMAT=csv"
 ISS_URL = "https://celestrak.org/NORAD/elements/gp.php?CATNR=25544&FORMAT=csv"
@@ -15,6 +16,7 @@ CATALOG_URL = "https://celestrak.org/pub/satcat.csv"
 WEATHER_URL = "https://celestrak.org/SpaceData/SW-Last5Years.csv"
 
 QUIET_AP = 10.0
+FLUX_RANGE = 50.0, 500.0  # the Sun's radio flux stays within this; NOAA's forecasts have had 0, and 18 for 180
 
 
 class SourceError(Exception):
@@ -51,6 +53,23 @@ class SpaceWeather:
     f107: float
     f107a: float
     ap: float
+
+
+@dataclass(frozen=True)
+class Weather:
+    """Solar activity day by day. Days before the first or after the last are taken to be like it."""
+    first: date
+    days: tuple[SpaceWeather, ...]
+
+    @property
+    def last(self) -> date:
+        return self.first + timedelta(days=len(self.days) - 1)
+
+    def nearest(self, day: date) -> date:
+        return min(max(day, self.first), self.last)
+
+    def on(self, day: date) -> SpaceWeather:
+        return self.days[(self.nearest(day) - self.first).days]
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -137,23 +156,43 @@ def parse_catalog(text: str) -> dict[int, CatalogEntry]:
     return entries
 
 
-def weather_known_before(text: str, when: datetime) -> SpaceWeather:
-    """For past events: the day before's values, and the average of the 81 days up to it."""
-    rows = [r for r in _rows(text, "DATE", "F10.7_OBS", "F10.7_OBS_LAST81", "AP_AVG")
-            if r["DATE"] < when.date().isoformat() and r["F10.7_OBS"] and r["F10.7_OBS_LAST81"]]
-    if not rows:
-        raise SourceError(f"no space weather before {when:%Y-%m-%d}")
-    r = max(rows, key=lambda r: r["DATE"])
-    return SpaceWeather(_number(r["F10.7_OBS"]), _number(r["F10.7_OBS_LAST81"]),
-                        _number(r["AP_AVG"]) if r["AP_AVG"] else QUIET_AP)
+def possible_flux(flux: float) -> bool:
+    return FLUX_RANGE[0] <= flux <= FLUX_RANGE[1]
 
 
-def parse_space_weather(text: str, day: date) -> SpaceWeather:
-    """Values for the day, or for the latest earlier day that has them."""
-    rows = [r for r in _rows(text, "DATE", "F10.7_OBS", "F10.7_OBS_CENTER81", "AP_AVG")
-            if r["DATE"] <= day.isoformat() and r["F10.7_OBS"] and r["F10.7_OBS_CENTER81"]]
-    if not rows:
+def weather_from(daily: dict[date, tuple[float, float]]) -> Weather:
+    """From each day's radio flux and storm level. The atmosphere model wants the flux of the day before, and an average
+    of the 81 days around, of which the last ones known may be fewer. A missing day repeats the one before it."""
+    first, last = min(daily), max(daily)
+    flux, ap = [], []
+    for i in range((last - first).days + 1):
+        f, a = daily.get(first + timedelta(days=i)) or (flux[-1], ap[-1])
+        flux.append(f)
+        ap.append(a)
+    return Weather(first, tuple(
+        SpaceWeather(flux[max(0, i - 1)], round(fmean(flux[max(0, i - 40):i + 41]), 1), ap[i]) for i in range(len(flux))))
+
+
+def daily_weather(text: str) -> dict[date, tuple[float, float]]:
+    """Each day's flux and storm level: measured up to about yesterday, then forecast for 45 days.
+    The file ends with rough monthly figures, which have no storm level and are left out."""
+    daily = {}
+    for r in _rows(text, "DATE", "F10.7_OBS", "AP_AVG", "F10.7_DATA_TYPE"):
+        if r["F10.7_DATA_TYPE"] == "PRM" or not r["F10.7_OBS"]:
+            continue
+        try:
+            day, flux = date.fromisoformat(r["DATE"]), _number(r["F10.7_OBS"])
+            ap = _number(r["AP_AVG"]) if r["AP_AVG"] else QUIET_AP
+        except ValueError:
+            continue
+        if possible_flux(flux):
+            daily[day] = flux, ap
+    return daily
+
+
+def parse_weather(text: str, day: date) -> Weather:
+    """Every day in the file. It must reach back to the day asked about."""
+    daily = daily_weather(text)
+    if not daily or min(daily) > day:
         raise SourceError(f"no space weather on or before {day}")
-    r = max(rows, key=lambda r: r["DATE"])
-    return SpaceWeather(_number(r["F10.7_OBS"]), _number(r["F10.7_OBS_CENTER81"]),
-                        _number(r["AP_AVG"]) if r["AP_AVG"] else QUIET_AP)
+    return weather_from(daily)

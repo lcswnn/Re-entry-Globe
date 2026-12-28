@@ -6,15 +6,15 @@ import pytest
 from conftest import fixture_text
 
 from reentry.airspace import Chance
-from reentry.atmosphere import density_table
+from reentry.atmosphere import Air
 from reentry.decay import PathPoint, TrackPoint, simulate
-from reentry.sources import SpaceWeather, parse_catalog, parse_orbits
+from reentry.sources import SpaceWeather, Weather, parse_catalog, parse_orbits
 from reentry.spacetrack import FallReport
 
 SL3 = next(o for o in parse_orbits(fixture_text("decaying.csv")) if o.norad == 5118)
 ENTRY = parse_catalog(fixture_text("satcat.csv"))[5118]
-WEATHER = SpaceWeather(82.1, 104.6, 5)
-FALLS = simulate(SL3, density_table(SL3.inc, SL3.epoch, WEATHER))
+WEATHER = Weather(SL3.epoch.date(), (SpaceWeather(82.1, 104.6, 5),))
+FALLS = simulate(SL3, Air(SL3.inc, WEATHER))
 CHANCES = [Chance("LECM", "Madrid", 0.04), Chance("LECB", "Barcelona", 0.01)]
 
 
@@ -28,10 +28,12 @@ def saved(store):
 def test_saved_prediction_reads_back_unchanged(store, rows, saved):
     run, prediction = saved
     [p] = rows("select * from predictions")
-    assert (p["id"], p["run_id"], p["norad"], p["model"], p["seed"]) == (prediction, run, 5118, "physics-4", 1)
+    assert (p["id"], p["run_id"], p["norad"], p["model"], p["seed"]) == (prediction, run, 5118, "physics-5", 1)
     assert p["orbit"] == {"epoch": "2026-12-22T13:54:36.208800+00:00", "meanMotion": 16.21888435, "ndot": 0.00905089,
                           "ecc": 0.0004253, "inc": 81.2161, "raan": 47.4369, "argp": 281.8362, "meanAnom": 78.2446}
-    assert p["weather"] == {"f107": 82.1, "f107a": 104.6, "ap": 5}
+    days = p["weather"].pop("days")
+    assert p["weather"] == {"f107": 82.1, "f107a": 104.6, "ap": 5, "first": (SL3.epoch - timedelta(days=3)).date().isoformat()}
+    assert len(days) >= 3 + FALLS.high_h / 24 and days[0] == [82.1, 104.6, 5]
     assert p["chances"] == [{"id": "LECM", "name": "Madrid", "p": 0.04}, {"id": "LECB", "name": "Barcelona", "p": 0.01}]
     assert p["nominal_at"] == SL3.epoch + timedelta(hours=FALLS.nominal.hours)
     assert p["low_at"] == SL3.epoch + timedelta(hours=FALLS.low_h)

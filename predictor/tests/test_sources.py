@@ -1,12 +1,12 @@
 import gzip
 import threading
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
 import pytest
 from conftest import fixture_text
 
-from reentry.sources import SourceError, fetch, parse_catalog, parse_orbits, parse_space_weather, weather_known_before
+from reentry.sources import SourceError, SpaceWeather, fetch, parse_catalog, parse_orbits, parse_weather, weather_from
 
 DECAYING = fixture_text("decaying.csv")
 SW = fixture_text("sw.csv")
@@ -96,32 +96,62 @@ def test_fetch_reports_a_dead_server():
         fetch("http://127.0.0.1:9/")
 
 
-def test_reads_the_day_asked_for():
-    sw = parse_space_weather(SW, date(2026, 12, 20))
-    assert (sw.f107, sw.f107a, sw.ap) == (82.1, 104.6, 5)
+DAY = date(2026, 12, 21)
 
 
-def test_missing_ap_uses_quiet_default():
-    head, row = SW.splitlines()[0], SW.splitlines()[-1]
-    no_ap = row.split(",")
-    no_ap[head.split(",").index("AP_AVG")] = ""
-    day = date.fromisoformat(no_ap[0])
-    assert parse_space_weather("\n".join([head, ",".join(no_ap)]), day).ap == 10
+def changed(day, **columns):
+    """The space weather file with some of a day's columns replaced."""
+    head, *rows = SW.splitlines()
+    names = head.split(",")
+    out = [head]
+    for row in rows:
+        cells = row.split(",")
+        if cells[0] == day.isoformat():
+            for name, value in columns.items():
+                cells[names.index(name)] = value
+        out.append(",".join(cells))
+    return "\n".join(out)
 
 
-def test_missing_day_uses_latest_earlier_one():
-    text = "\n".join(l for l in SW.splitlines() if not l.startswith("2026-12-21"))
-    assert parse_space_weather(text, date(2026, 12, 21)).f107 == 82.1
+def test_reads_each_day():
+    w = parse_weather(SW, DAY)
+    # The flux is the day before's, which is what the atmosphere model wants; the storm level is the day's own.
+    assert (w.on(DAY).f107, w.on(DAY).ap) == (82.1, 6)
+    assert w.on(date(2026, 12, 20)).f107 == 83.9
+
+
+def test_days_beyond_the_file_are_like_its_last():
+    w = parse_weather(SW, DAY)
+    assert w.on(w.last + timedelta(days=400)) == w.on(w.last) and w.on(date(2020, 1, 1)) == w.on(w.first)
+
+
+def test_forecast_days_are_read_but_rough_monthly_ones_are_not():
+    assert parse_weather(changed(DAY, **{"F10.7_DATA_TYPE": "PRD", "AP_AVG": "48"}), DAY).on(DAY).ap == 48
+    last = parse_weather(SW, DAY).last
+    assert parse_weather(changed(last, **{"F10.7_DATA_TYPE": "PRM"}), DAY).last == last - timedelta(days=1)
+
+
+def test_missing_storm_level_uses_quiet_default():
+    assert parse_weather(changed(DAY, AP_AVG=""), DAY).on(DAY).ap == 10
+
+
+@pytest.mark.parametrize("flux", ["", "0.0", "18", "n/a"])
+def test_a_day_with_no_possible_flux_repeats_the_day_before(flux):
+    """NOAA's forecasts have had 0, and 18 for 180."""
+    w = parse_weather(changed(DAY, **{"F10.7_OBS": flux}), DAY)
+    assert (w.on(date(2026, 12, 22)).f107, w.on(DAY).ap) == (82.1, 5)
+
+
+def test_the_average_is_over_the_81_days_around():
+    first = date(2026, 1, 1)
+    w = weather_from({first + timedelta(days=i): (100.0 + i, 5.0) for i in range(200)})
+    assert w.on(first + timedelta(days=100)) == SpaceWeather(199, 200, 5)
+    assert w.on(first).f107a == 120  # only the day itself and the 40 after it are known
 
 
 def test_no_usable_space_weather_is_an_error():
     with pytest.raises(SourceError):
-        parse_space_weather(SW, date(2020, 1, 1))
-
-
-def test_weather_known_before_a_moment_uses_no_hindsight():
-    sw = weather_known_before(SW, datetime(2026, 12, 22, 9, tzinfo=timezone.utc))
-    assert (sw.f107, sw.f107a, sw.ap) == (84.4, 109.0, 6)  # the 21st: its own flux, and the 81 days up to it
+        parse_weather(SW, date(2020, 1, 1))
 
 
 def test_publication_time_is_read_when_given():

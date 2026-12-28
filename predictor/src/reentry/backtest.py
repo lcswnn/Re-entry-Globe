@@ -7,6 +7,7 @@ Run with SPACETRACK_USER and SPACETRACK_PASSWORD set:
 import argparse
 import csv
 import io
+import json
 import math
 import os
 import re
@@ -19,9 +20,10 @@ from datetime import date, datetime, timedelta, timezone
 from multiprocessing import Pool
 from pathlib import Path
 
-from .atmosphere import density_table
+from .atmosphere import Air
 from .decay import SIGMA, NotDue, Skipped, simulate
-from .sources import WEATHER_URL, Orbit, SpaceWeather, fetch, parse_orbits, weather_known_before
+from .outlooks import Outlook, download, weather_known_at
+from .sources import WEATHER_URL, Orbit, Weather, daily_weather, fetch, parse_orbits
 from .spacetrack import PRECISE_MINUTES, Session
 
 CACHE = Path(__file__).parents[2] / "cache"  # ignored by git
@@ -83,7 +85,7 @@ def known_by(orbits: list[Orbit], when: datetime) -> list[Orbit]:
     return known if known and when - known[-1].epoch <= OLDEST_ORBIT else []
 
 
-def guess(known: list[Orbit], made: datetime, fell_at: datetime, lead_days: float, weather: SpaceWeather,
+def guess(known: list[Orbit], made: datetime, fell_at: datetime, lead_days: float, weather: Weather,
           sigma: float) -> Case | str:
     """The prediction the live site would have made at that moment, or why it would have made none.
 
@@ -91,7 +93,7 @@ def guess(known: list[Orbit], made: datetime, fell_at: datetime, lead_days: floa
     """
     *earlier, orbit = known
     age_h = (made - orbit.epoch) / timedelta(hours=1)
-    falls = simulate(orbit, density_table(orbit.inc, orbit.epoch, weather), sigma=sigma, earlier=earlier)
+    falls = simulate(orbit, Air(orbit.inc, weather), sigma=sigma, earlier=earlier)
     actual_h = (fell_at - made) / timedelta(hours=1)
     if isinstance(falls, NotDue):
         return Case(orbit.norad, fell_at, lead_days, actual_h, math.inf, math.inf, math.inf)
@@ -152,6 +154,22 @@ def _past_falls(track: SpaceTrack, since: date, most: int) -> list[tuple[list[Or
     return found
 
 
+def past_outlooks(since: date, until: date) -> list[Outlook]:
+    """NOAA's forecasts from a month before one date to another, each month downloaded once."""
+    found = []
+    month = (since.replace(day=1) - timedelta(days=1)).replace(day=1)
+    while month <= until:
+        file = CACHE / f"outlooks-{month:%Y-%m}.json"
+        if not file.exists():
+            CACHE.mkdir(exist_ok=True)
+            file.write_text(json.dumps([[o.issued.isoformat(), {d.isoformat(): v for d, v in o.days.items()}]
+                                        for o in download(month)]))
+        found += [Outlook(datetime.fromisoformat(issued), {date.fromisoformat(d): tuple(v) for d, v in days.items()})
+                  for issued, days in json.loads(file.read_text())]
+        month = (month + timedelta(days=31)).replace(day=1)
+    return found
+
+
 def _weather_file() -> str:
     file = CACHE / "space-weather.csv"
     if not file.exists():
@@ -160,15 +178,14 @@ def _weather_file() -> str:
     return file.read_text()
 
 
-def _try_all(job: tuple[list[Orbit], datetime, str, float]) -> list[Case | str]:
+def _try_all(job: tuple[list[Orbit], datetime, list[Weather], float]) -> list[Case | str]:
     """One fall, predicted from each lead time."""
-    orbits, fell_at, weather, sigma = job
+    orbits, fell_at, weathers, sigma = job
     results = []
-    for lead in LEAD_DAYS:
+    for lead, weather in zip(LEAD_DAYS, weathers, strict=True):
         made = fell_at - timedelta(days=lead)
         known = known_by(orbits, made)
-        results.append(guess(known, made, fell_at, lead, weather_known_before(weather, known[-1].epoch), sigma)
-                       if known else "no recent orbit")
+        results.append(guess(known, made, fell_at, lead, weather, sigma) if known else "no recent orbit")
     return results
 
 
@@ -189,12 +206,14 @@ def main() -> None:
 
     track = SpaceTrack(os.environ["SPACETRACK_USER"], os.environ["SPACETRACK_PASSWORD"])
     past = _past_falls(track, args.since, args.most)
-    weather = _weather_file()
+    measured = daily_weather(_weather_file())
+    outlooks = past_outlooks(args.since, date.today())
     older = [p for p in past if p[1] < TEST_FROM]
 
     with Pool() as pool:
         def tried(falls, sigma: float) -> list[Case | str]:
-            jobs = [(orbits, fell_at, weather, sigma) for orbits, fell_at in falls]
+            jobs = [(orbits, fell_at, [weather_known_at(measured, outlooks, fell_at - timedelta(days=lead)) for lead in LEAD_DAYS],
+                     sigma) for orbits, fell_at in falls]
             return [r for results in pool.map(_try_all, jobs, chunksize=2) for r in results]
 
         def cases_for(sigma: float) -> list[Case]:
