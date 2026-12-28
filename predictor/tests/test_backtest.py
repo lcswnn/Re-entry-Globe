@@ -19,12 +19,12 @@ def case(actual_h, nominal_h=100, low_h=80, high_h=120, norad=1):
 
 def test_score():
     # errors: 0% , 25% (100 against 80), 50% (100 against 200, outside the window)
-    assert score([case(100), case(80), case(200)]) == Score(3, pytest.approx(2 / 3), pytest.approx(25))
+    assert score([case(100), case(80), case(200)]) == Score(3, pytest.approx(2 / 3), pytest.approx(25), pytest.approx(20), pytest.approx(1 / 3))
 
 
 def test_a_fall_called_not_due_counts_as_a_miss():
     missed = case(100, math.inf, math.inf, math.inf)
-    assert score([case(100), case(100), missed]) == Score(3, pytest.approx(2 / 3), 0)
+    assert score([case(100), case(100), missed]) == Score(3, pytest.approx(2 / 3), 0, 0, pytest.approx(2 / 3))
 
 
 def test_nothing_to_score():

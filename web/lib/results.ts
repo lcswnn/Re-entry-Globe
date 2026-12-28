@@ -2,7 +2,18 @@
 import hindcast from "@/demo/hindcast.json";
 
 /** The physics model against falls it had no part in shaping; see docs/backtest-physics-5.md. */
-export const BACKTEST = { objects: 91, predictions: 491, insideWindow: 0.961, medianErrorPct: 8.7 };
+export const BACKTEST = {
+  objects: 91, predictions: 491, insideWindow: 0.961, medianErrorPct: 8.7, withinRule: 0.768,
+  // withinRule: the share of guesses within 20% of the time left
+  marks: [
+    { hours: 240, insideWindow: 0.951, medianErrorPct: 6.6, medianErrorH: 15.9, withinRule: 0.852 },
+    { hours: 72, insideWindow: 0.987, medianErrorPct: 7.0, medianErrorH: 5.0, withinRule: 0.947 },
+    { hours: 24, insideWindow: 0.965, medianErrorPct: 8.2, medianErrorH: 2.0, withinRule: 0.849 },
+    { hours: 12, insideWindow: 0.978, medianErrorPct: 7.3, medianErrorH: 0.87, withinRule: 0.787 },
+    { hours: 6, insideWindow: 0.944, medianErrorPct: 10.5, medianErrorH: 0.63, withinRule: 0.73 },
+    { hours: 3, insideWindow: 0.944, medianErrorPct: 20.0, medianErrorH: 0.6, withinRule: 0.5 },
+  ],
+};
 
 const MINUTE = 60_000;
 const toMinute = (when: string) => Math.round(Date.parse(when) / MINUTE) * MINUTE;

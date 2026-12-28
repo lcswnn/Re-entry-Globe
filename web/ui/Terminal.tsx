@@ -14,6 +14,7 @@ import { type Filter, LeftBar, type RegionOf, isShown } from "./LeftBar";
 import { ObjectCard } from "./ObjectCard";
 import { OldScreen } from "./OldScreen";
 import { RightBar, Settings } from "./RightBar";
+import { Scorecard } from "./Scorecard";
 import { DIAL_MAX, TimeDial } from "./TimeDial";
 import * as snd from "./sound";
 
@@ -25,6 +26,8 @@ const WAKE_MS = 2000; // as long as the .waking rules in globals.css
 const FEED_WAIT_MS = 10_000;
 const MAP_WAIT_MS = 30_000; // about 750 KB in all
 const mapFile = (url: string) => fetch(url, { signal: AbortSignal.timeout(MAP_WAIT_MS) }).then((r) => r.json());
+
+type Detail = "calculation" | "how" | "scores";
 
 const SMALL = "(max-width: 1000px)"; // as in globals.css
 const isSmall = () => matchMedia(SMALL).matches;
@@ -88,7 +91,7 @@ export function Terminal() {
   const [hovered, setHovered] = useState<number | null>(null);
   const [filter, setFilter] = useState<Filter>("all");
   const [showBurn, setShowBurn] = useState(false);
-  const [detail, setDetail] = useState<"calculation" | "how" | null>(null);
+  const [detail, setDetail] = useState<Detail | null>(null);
   const [panel, setPanel] = useState<"left" | "right" | null>(null);
   const small = useSyncExternalStore(onSmall, isSmall, () => false);
   const [waking, setWaking] = useState(false);
@@ -153,6 +156,16 @@ export function Terminal() {
   }, [toStep]);
   const exitDemo = () => { setStep(null); setCall(null); };
 
+  const openDetail = useCallback((d: Detail) => {
+    setDetail(d);
+    if (isSmall()) setPanel("right");
+  }, []);
+
+  const closeDetail = () => {
+    setDetail(null);
+    setPanel(null);
+  };
+
   // ---------- loading: 12 real jobs, one per section ----------
   useEffect(() => {
     let stopped = false;
@@ -197,16 +210,16 @@ export function Terminal() {
       setNow(new Date());
       setGlobe(made);
       const linked = loaded?.items.find((i) => String(i.norad) === hash);
-      if (hash === "demo" || linked) {
+      if (hash === "demo" || hash === "scorecard" || linked) {
         setPhase("ready");
-        if (linked) select(linked.norad); else startDemo();
+        if (linked) select(linked.norad); else if (hash === "demo") startDemo(); else openDetail("scores");
         return;
       }
       await new Promise((r) => setTimeout(r, 350));
       if (!stopped) setPhase("power");
     })();
     return () => { stopped = true; made?.dispose(); };
-  }, [select, startDemo]);
+  }, [select, startDemo, openDetail]);
 
   const running = phase !== "loading";
 
@@ -420,10 +433,6 @@ export function Terminal() {
     if (Math.abs(v - lastTick.current) > 14) { lastTick.current = v; snd.tick(v / DIAL_MAX); }
   };
 
-  const openDetail = (d: "calculation" | "how") => {
-    setDetail(d);
-    if (isSmall()) setPanel("right");
-  };
   const toggle = (set: (f: (v: boolean) => boolean) => void) => () => set((v) => !v);
   const timeDial = selected && !past && <TimeDial item={selected} now={now} dial={dial} dialEnd={dialEnd(selected, now)} small={small} onDial={onDial} />;
   const settings = (
@@ -456,7 +465,9 @@ export function Terminal() {
         {!inDemo && feed?.updatedAt && <p id="tag" className={stale ? "stale" : ""}><span>Last updated </span>{ago(feed.updatedAt, now)}</p>}
         {!small && !inDemo && (
           <div id="actions">
-            <button onClick={() => openDetail("how")}>How it works</button>
+            {([["scores", "How wrong were we?"], ["how", "How it works"]] as const).map(([d, label]) => (
+              <button key={d} aria-expanded={detail === d} onClick={() => { if (detail === d) closeDetail(); else openDetail(d); }}>{label}</button>
+            ))}
             <button id="play" className="strong" onClick={startDemo}>Play Demo</button>
             {!selected && !reading && <p>Spain and France, November 2022.<br />Would you have closed the sky?</p>}
           </div>
@@ -466,9 +477,10 @@ export function Terminal() {
       <LeftBar open={panel === "left"} items={items} failed={failed} stale={stale} updatedAt={feed?.updatedAt ?? null} leftOut={feed?.leftOut ?? 0} now={now} selected={picked} filter={filter} showBurn={showBurn} regionOf={regionOf}
         onFilter={(f) => { setFilter(f); }} onBurn={toggle(setShowBurn)} onPick={select} onHover={setHovered}
         onHome={() => { setPanel(null); deselect(); }} />
-      <RightBar open={panel === "right"} onBack={() => { setDetail(null); if (small && detail === "calculation") setPanel(null); }}
-        detail={detail === "how" ? <HowItWorks /> : detail === "calculation" && located ? <Calculation item={selected} now={now} /> : null}
-        small={small} settings={settings} onHow={() => openDetail("how")} />
+      <RightBar open={panel === "right"} onClose={closeDetail}
+        wide={detail === "scores"}
+        detail={detail === "scores" ? <Scorecard /> : detail === "how" ? <HowItWorks /> : detail === "calculation" && located ? <Calculation item={selected} now={now} /> : null}
+        small={small} settings={settings} onHow={() => openDetail("how")} onScores={() => openDetail("scores")} />
       {!small && <div id="keys">{settings}</div>}
       {!small && timeDial && !inDemo && <div id="band">{timeDial}</div>}
 

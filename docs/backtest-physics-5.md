@@ -31,6 +31,22 @@ On falls from 20 February 2025 onwards, which were not used to make any choice a
 
 On the older falls the median error fell from 8.9% to 8.4%, most of all 10 days before (8.6% to 5.9%). With the activity that really followed in place of the forecast it was 8.5%, so better forecasts would hardly help further.
 
+## Against the 20% rule
+
+A common rule of thumb gives a re-entry guess a margin of 20% of the time left. In a [study of 316 predictions](https://conference.sdo.esoc.esa.int/proceedings/sdc7/paper/191/SDC7-paper191.pdf) from space agencies' test campaigns, nearly 90% were that close. The same 491 predictions as above, counted again on 28 December 2026 with nothing changed:
+
+| Predicted | Within 20% of the time left |
+|---|---|
+| 10 days before | 85% |
+| 3 days before | 95% |
+| 1 day before | 85% |
+| 12 hours before | 79% |
+| 6 hours before | 73% |
+| 3 hours before | 50% |
+| **All** | **77%** |
+
+The objects and moments differ from the study's, so this is only a rough comparison.
+
 ## Method
 
 As for the [third model](backtest-physics-3.md), with one addition: past forecasts. Each prediction uses activity measured up to the day before, then what NOAA had issued by that moment, from its archive: the 27-day table in each Monday's Weekly, and the daily 3-day forecast where there is one.

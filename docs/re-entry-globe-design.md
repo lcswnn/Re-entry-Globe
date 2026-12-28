@@ -67,9 +67,9 @@ Links straight to an object or to the demo skip the POWER ON step and open with 
   - **Centre:** the globe.
   - Objects are four-pointed stars in their level's colour. Pointing at one in the list draws its next lap.
   - **Left bar:** filters and the object list, grouped into those with a place, "Too early to say where" and "Also in orbit". Each row shows its window in lit pixels on one shared scale from now to 30 days, stretched so that the next hours have room. Starlinks are hidden behind a switch, and have no names on the globe.
-  - **Top right:** How it works, and Play Demo as the only filled action.
+  - **Top right:** How wrong were we?, How it works, and Play Demo as the only filled action.
   - **Bottom right:** the settings as small switches, with a lit pixel for on.
-  - **Object card:** at the right. The calculation and How it works take its place, and Back returns to it.
+  - **Object card:** at the right. The calculation and How it works take its place, and Close brings it back.
   - **Time dial:** under the globe, only while an object is selected. Lit pixels above it show how likely a fall is at each moment, in the colour of the airspace most of those falls are over. The marker stops at the likeliest moment, and the chart runs on until the window closes.
   - Panels have the bulging sides of an old picture tube, in browsers that can draw them.
   - "Is it near me?" has no place yet.
@@ -140,7 +140,13 @@ Each past event has two separate verdicts:
 - A Past button beside the filters shows this list alone.
 - The list has no replays of older falls. It starts short and fills up as objects come down.
 
-The scorecard then compares stated percentages and windows with outcomes, always showing the sample size. Tests on past events are labelled as tests.
+**The scorecard** (timing added on 28 December 2026) is the screen "How wrong were we?", from the top right on a computer, from Settings on a phone, or at `/#scorecard`. The owner chose the live record on top and the test on past falls below it.
+
+- **What is scored:** every fall the site had predicted, on what it said 3 days, 1 day, 12, 6 and 3 hours before. Fixed moments keep one slow object, predicted every hour for weeks, from drowning out the rest.
+- **What it shows:** how early or late we were, that miss as a share of the time left, and whether our window held. Then the number of falls, how many guesses came within 20% of the time left, and the worst miss. Under 20 falls, it says that is too few to judge by.
+- **Whose time:** as for past falls: GCAT's, or Space-Track's once `db/show-falls.sql` is applied. A fall without a published time is named as waiting.
+- **The 20% rule** is a window, not a typical error: a [study of 316 predictions](https://conference.sdo.esoc.esa.int/proceedings/sdc7/paper/191/SDC7-paper191.pdf) from space agencies' test campaigns found nearly 90% within 20% of the time left. So it is compared with the share of our guesses that close (77% in the test), never with our median error.
+- **Still to come:** scoring the airspace percentages. Tests on past events are labelled as tests.
 
 ## Locked decisions
 

@@ -1,5 +1,6 @@
 import { type Page, expect } from "@playwright/test";
 import { positionAt } from "../globe/orbit";
+import type { Scorecard } from "../lib/score";
 import type { Feed, Item, OrbitData } from "../lib/types";
 
 const HOUR = 3600_000;
@@ -89,3 +90,14 @@ export const pick = (page: Page, name: string) => page.getByRole("list").getByRo
 export const card = (page: Page) => page.getByRole("article");
 export const noSideways = async (page: Page) =>
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+
+/** One fall like the site's first, one that went badly, and one still without a time. */
+export const record = (): Scorecard => ({
+  falls: [
+    { norad: 101679, name: "ELECTRON R/B", at: "2026-12-24T06:59:00Z", source: "GCAT", checks: [null, null, { lateH: 5.31, inside: true }, { lateH: 1.98, inside: true }, { lateH: 1.76, inside: true }] },
+    { norad: 777, name: "LATE R/B", at: "2026-12-20T01:10:00Z", source: "GCAT", checks: [{ lateH: -9, inside: true }, { lateH: 2.4, inside: true }, { lateH: 0.4, inside: true }, { lateH: -0.25, inside: true }, { lateH: -3.6, inside: false }] },
+  ],
+  waiting: [{ norad: 5118, name: "SL-3 R/B", day: "2026-12-27" }],
+});
+export const serveScores = (page: Page, scores: Scorecard | null = record()) =>
+  page.route("**/api/scorecard", (r) => (scores ? r.fulfill({ json: scores }) : r.fulfill({ status: 503, json: { error: "down" } })));

@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { Client } from "pg";
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from "vitest";
 import { SL3 } from "@/test/items";
-import { closeDb, getFeed } from "./db";
+import { closeDb, getFeed, getScorecard } from "./db";
 
 const url = process.env.TEST_DATABASE_URL;
 const T = new Date("2026-12-23T18:00:00Z");
@@ -180,6 +180,50 @@ describe.skipIf(!url)("getFeed", () => {
     expect((await asWeb(T)).items[0].down?.report?.source).toBe("GCAT");
     await db.query(readFileSync(new URL("../../db/show-falls.sql", import.meta.url), "utf8"));
     expect((await asWeb(T)).items[0].down?.report?.source).toBe("Space-Track");
+  });
+
+  const scores = async () => {
+    await closeDb();
+    process.env.DATABASE_URL = `${url}?options=-c%20role%3Dweb`;
+    try { return await getScorecard(); } finally { await closeDb(); process.env.DATABASE_URL = url; }
+  };
+
+  test("a fall is scored on what the site said 3 days, 1 day, 12, 6 and 3 hours before it", async () => {
+    await object(1); await catalogued(1, "2026-12-23"); await gcat(1, -5);
+    await predict(1, { madeAt: at(-20), nominal: 0, high: 4 }); // 15 hours before
+    await predict(1, { madeAt: at(-11), nominal: -7, high: -6 }); // 6 hours before, to the second
+    await predict(1, { madeAt: at(-7), nominal: -5.5, high: -4 }); // too late for any mark
+    expect(await scores()).toEqual({
+      falls: [{
+        norad: 1, name: "OBJECT 1", at: at(-5).toISOString(), source: "GCAT",
+        checks: [null, null, { lateH: 5, inside: false }, { lateH: -2, inside: false }, { lateH: -2, inside: false }],
+      }],
+      waiting: [],
+    });
+  });
+
+  test("the window counts as held when the fall is inside it", async () => {
+    await object(1); await catalogued(1, "2026-12-23"); await gcat(1, -5);
+    await predict(1, { madeAt: at(-9), nominal: -3, high: 1 });
+    expect((await scores()).falls[0].checks[4]).toEqual({ lateH: 2, inside: true });
+  });
+
+  test("falls with no time yet are waiting, and objects never predicted are left out", async () => {
+    await object(1); await predict(1, { madeAt: at(-30) }); await catalogued(1, "2026-12-23");
+    await object(2); await catalogued(2, "2026-12-23"); await gcat(2, -5);
+    await object(3); await predict(3); // still up
+    await object(4); await predict(4, { madeAt: at(-9) }); await reportDown(4, -1, -5); // not to be shown
+    const s = await scores();
+    expect(s.falls).toEqual([]);
+    expect(s.waiting).toEqual([{ norad: 4, name: "OBJECT 4", day: null }, { norad: 1, name: "OBJECT 1", day: "2026-12-23" }]);
+  });
+
+  test("scores every fall, newest first, and by Space-Track's time once it may be shown", async () => {
+    await db.query(readFileSync(new URL("../../db/show-falls.sql", import.meta.url), "utf8"));
+    for (let n = 1; n <= 7; n++) { await object(n); await predict(n, { madeAt: at(-40) }); await gcat(n, -n); await reportDown(n, -0.5, -n - 0.5); }
+    const { falls } = await scores();
+    expect(falls.map((f) => f.norad)).toEqual([1, 2, 3, 4, 5, 6, 7]);
+    expect(falls[0]).toMatchObject({ at: at(-1.5).toISOString(), source: "Space-Track" });
   });
 
   test("gives the guess at whether pieces land, for what is up and what is down", async () => {

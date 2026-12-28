@@ -32,6 +32,7 @@ TOGETHER = 10  # objects per request for orbits
 LEAD_DAYS = (10, 3, 1, 0.5, 0.25, 0.125)  # when each fall is predicted, in days before it
 OLDEST_ORBIT = timedelta(days=3)  # older than this, there is nothing to base a prediction on
 WANTED_INSIDE = 0.95
+RULE_PCT = 20  # the usual rule of thumb: a guess is good to 20% of the time left
 # The middle of the falls first tested. Fixed, so later changes cannot move a fall across it.
 TEST_FROM = datetime(2025, 2, 20, tzinfo=timezone.utc)
 
@@ -56,14 +57,18 @@ class Score:
     n: int
     inside_window: float
     median_error_pct: float
+    median_error_h: float
+    within_rule: float  # share of guesses as good as the rule of thumb
 
 
 def score(cases: list[Case]) -> Score:
     if not cases:
         raise ValueError("no cases to score")
     inside = sum(c.low_h <= c.actual_h <= c.high_h for c in cases)
-    errors = [abs(c.nominal_h - c.actual_h) / c.actual_h * 100 for c in cases]
-    return Score(len(cases), inside / len(cases), statistics.median(errors))
+    missed_h = [abs(c.nominal_h - c.actual_h) for c in cases]
+    errors = [h / c.actual_h * 100 for h, c in zip(missed_h, cases, strict=True)]
+    return Score(len(cases), inside / len(cases), statistics.median(errors), statistics.median(missed_h),
+                 sum(e <= RULE_PCT for e in errors) / len(cases))
 
 
 def _when(text: str) -> datetime:

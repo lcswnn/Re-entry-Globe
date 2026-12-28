@@ -12,20 +12,21 @@ export function Settings(p: SettingsProps) {
   );
 }
 
-interface Props { open: boolean; detail: ReactNode; onBack: () => void; small: boolean; settings: ReactNode; onHow: () => void }
+interface Props { open: boolean; detail: ReactNode; wide: boolean; onClose: () => void; small: boolean; settings: ReactNode; onHow: () => void; onScores: () => void }
 
 /** Longer reading on any screen. On a phone, it is the Settings menu too. */
-export function RightBar({ open, detail, onBack, small, settings, onHow }: Props) {
+export function RightBar({ open, detail, wide, onClose, small, settings, onHow, onScores }: Props) {
   if (!detail && !small) return null;
   return (
-    <aside id="right" className={`panel ${open ? "open" : ""}`} aria-label={detail ? "Details" : "Settings"}>
+    <aside id="right" className={`panel ${open ? "open" : ""} ${wide ? "wide" : ""}`} aria-label={detail ? "Details" : "Settings"}>
       {detail ? (
-        <div id="detail"><button autoFocus onClick={onBack}>Back</button>{detail}</div>
+        <div id="detail"><button autoFocus onClick={onClose}>Close</button>{detail}</div>
       ) : (
         <div id="tools">
           <h2>Settings</h2>
           {settings}
-          <button id="how" onClick={onHow}>How it works</button>
+          <button className="more" onClick={onHow}>How it works</button>
+          <button className="more" onClick={onScores}>How wrong were we?</button>
         </div>
       )}
     </aside>

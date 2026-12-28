@@ -1,5 +1,6 @@
 import { Pool } from "pg";
 import { connection } from "./connection";
+import { SCORE_HOURS, type Scorecard, type ScoredFall } from "./score";
 import type { Fall, FallReport, Feed, Item } from "./types";
 
 const STALE_AFTER_MS = 6 * 3600_000; // about three missed runs
@@ -71,11 +72,13 @@ const fallOf = (r: Row): Fall | null => r.nominal_at && {
   madeAt: r.made_at.toISOString(), moments: r.moments ?? [], outdated: r.outdated ?? false,
 };
 
+const mayShowReports = async (): Promise<boolean> => (await db().query("select has_table_privilege('fall_reports', 'select') as allowed")).rows[0].allowed;
+
 /** What is reported about these falls. GCAT is public. Space-Track's word is better, but the site may not read it until
  *  db/show-falls.sql gives it the right to. */
 async function fallsOf(norads: number[]): Promise<Map<number, { report: FallReport; fall: Fall | null }>> {
   if (!norads.length) return new Map();
-  const { rows: [{ allowed }] } = await db().query("select has_table_privilege('fall_reports', 'select') as allowed");
+  const allowed = await mayShowReports();
   const read = async (source: FallReport["source"], reports: string) => (await db().query(fallsFrom(reports), [norads])).rows.map((r: Row) => [r.norad, {
     report: { at: r.fell_at.toISOString(), windowMin: r.window_min, spot: r.fell_lon === null ? null : [r.fell_lon, r.fell_lat] as [number, number], source },
     fall: fallOf(r),
@@ -101,4 +104,47 @@ export async function getFeed(now: Date): Promise<Feed> {
     };
   });
   return { items, leftOut: runs.rows[0]?.left_out ?? 0, updatedAt: updated?.toISOString() ?? null, stale: !updated || now.getTime() - updated.getTime() > STALE_AFTER_MS };
+}
+
+// Everything the site had predicted that is now down, newest first.
+const DOWN = `
+  select norad, name, decayed_on::text as day from objects o
+  where kind in ('stage', 'satellite') and (reported_down_at is not null or decayed_on is not null)
+    and exists (select from predictions where norad = o.norad)
+  order by coalesce(decayed_on::timestamp at time zone 'UTC', reported_down_at) desc, norad`;
+
+// Each reported fall against the prediction that stood at each of these many hours before it.
+const checksFrom = (reports: string) => `
+  select r.norad, r.fell_at, exists (select from predictions where norad = r.norad and made_at < r.fell_at) as predicted,
+         extract(epoch from p.nominal_at - r.fell_at)::float8 / 3600 as late_h, r.fell_at between p.low_at and p.high_at as inside
+  from ${reports} r
+  cross join unnest($2::int[]) with ordinality as m(hours, place)
+  left join lateral (
+    select nominal_at, low_at, high_at from predictions
+    where norad = r.norad and made_at <= r.fell_at - make_interval(hours => m.hours) order by made_at desc, id desc limit 1
+  ) p on true
+  where r.norad = any($1)
+  order by r.norad, m.place`;
+
+/** How the site did on every fall it had predicted. The same rules as for the list of past falls decide what counts as down, and whose time is used. */
+export async function getScorecard(): Promise<Scorecard> {
+  const [down, allowed] = await Promise.all([db().query(DOWN), mayShowReports()]);
+  const names = new Map<number, string>(down.rows.map((r) => [r.norad, r.name]));
+  const scored = new Map<number, ScoredFall & { predicted: boolean }>();
+  const read = async (source: FallReport["source"], reports: string) => {
+    const { rows } = await db().query(checksFrom(reports), [[...names.keys()], SCORE_HOURS]);
+    for (const [norad, checks] of Map.groupBy(rows as Row[], (r) => r.norad as number)) {
+      scored.set(norad, {
+        norad, name: names.get(norad)!, at: checks[0].fell_at.toISOString(), source, predicted: checks[0].predicted,
+        checks: checks.map((c) => (c.late_h === null ? null : { lateH: c.late_h, inside: c.inside })),
+      });
+    }
+  };
+  await read("GCAT", GCAT_FALLS);
+  if (allowed) await read("Space-Track", "fall_reports"); // the last word counts
+  return {
+    falls: [...scored.values()].filter((f) => f.predicted).sort((a, b) => b.at.localeCompare(a.at))
+      .map(({ norad, name, at, source, checks }) => ({ norad, name, at, source, checks })),
+    waiting: down.rows.filter((r) => !scored.has(r.norad)).map((r) => ({ norad: r.norad, name: r.name, day: r.day })),
+  };
 }

@@ -471,7 +471,7 @@ test("the calculation lists the runs and each airspace's share", async ({ page }
   const right = page.locator("#right");
   await expect(right).toContainText("4,000");
   await expect(right.getByRole("row", { name: /Tahiti/ })).toContainText("2.1%");
-  await right.getByRole("button", { name: "Back" }).click();
+  await right.getByRole("button", { name: "Close" }).click();
   await expect(card(page)).toBeVisible();
 });
 

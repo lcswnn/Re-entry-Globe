@@ -209,6 +209,34 @@ output span { display: block; }
 #detail td { padding: 5px 0; border-bottom: 1px solid color-mix(in srgb, var(--soft) 50%, transparent); vertical-align: top; }
 #detail td:last-child { text-align: right; padding-left: 10px; white-space: nowrap; }
 
+/* The scorecard: a wider panel, with room for a column for each moment a fall is scored at. */
+#right.wide { background: color-mix(in srgb, var(--blue) 98%, transparent); width: min(720px, calc(100vw - var(--side) - 3 * var(--gap))); }
+#scores .title { font: 700 26px/1.1 "Poster", var(--text); text-transform: uppercase; letter-spacing: .02em; margin-top: 22px; }
+#scores table, #scores .tiles { margin: 14px 0; }
+#scores th { font-weight: 400; text-align: left; vertical-align: bottom; }
+#scores thead th { padding: 0 8px 6px 0; font-size: 14px; line-height: 1.2; color: var(--soft); }
+#scores :is(td, td:last-child, tbody th) { padding: 7px 8px 7px 0; border-bottom: 1px solid color-mix(in srgb, var(--soft) 50%, transparent); text-align: left; white-space: nowrap; }
+#scores .tiles { display: flex; flex-wrap: wrap; gap: 14px 34px; }
+#scores .tiles div { display: flex; flex-direction: column-reverse; justify-content: flex-end; }
+#scores .tiles dd { font-size: 30px; line-height: 1.1; }
+#scores .tiles dt { font-size: 14px; color: var(--soft); max-width: 19ch; line-height: 1.25; }
+#scores .falls { table-layout: fixed; }
+#scores .falls tbody th { padding: 12px 0 0; border: 0; color: var(--soft); white-space: normal; }
+#scores .falls tbody th b { color: var(--line); font-size: 17px; margin-right: 6px; }
+#scores .falls td b { display: block; }
+#scores .falls td > span { font-size: 14px; color: var(--soft); }
+#scores .falls td i, #scores .key i { display: inline-block; width: 9px; height: 9px; margin-right: 7px; border: 1px solid var(--line); background: var(--line); box-shadow: 0 0 7px var(--line); }
+#scores .falls td.missed i, #scores .key .out { border: 2px solid var(--amber); background: none; box-shadow: none; }
+#scores .key { font-size: 14px; color: var(--soft); }
+#scores .key span { display: inline-block; margin-right: 14px; }
+#scores .test .bar { width: 44%; }
+#scores .test tbody th { vertical-align: top; }
+#scores .test .bar span { color: var(--soft); }
+/* The dashed line for the rule of thumb runs down through every row. */
+#scores .test .bar div { position: relative; height: 8px; margin-top: 5px; }
+#scores .test .bar i { display: block; height: 100%; background: var(--line); border-radius: 0 4px 4px 0; }
+#scores .test .bar div::after { content: ""; position: absolute; top: -34px; bottom: -8px; left: var(--rule); border-left: 2px dashed var(--amber); }
+
 #card {
   position: fixed; z-index: 5; right: var(--gap); top: var(--head); width: var(--side); max-height: calc(100vh - var(--head) - var(--feet)); padding: 20px 24px 18px;
   background: color-mix(in srgb, var(--deep) 94%, transparent);
@@ -351,7 +379,19 @@ body:has(#terminal.waking) { animation: lit 1.1s both; } /* black around the ope
   }
   #left.open { display: flex; } #right.open { display: block; }
   #left { left: 12px; } #right { right: 12px; bottom: var(--above-nav); padding: 14px; }
-  #right #how { width: 100%; margin-top: 8px; }
+  #right .more { width: 100%; margin-top: 8px; }
+  #right.wide { background: var(--deep); width: auto; max-height: 72vh; max-height: 72dvh; }
+  #scores .title { font-size: 21px; margin-top: 16px; }
+  #scores .tiles { display: grid; grid-template-columns: 1fr 1.5fr 1.7fr; gap: 12px; }
+  #scores .tiles dt { font-size: 13px; }
+  #scores .tiles dd { font-size: 24px; }
+  #scores table { font-size: 14px; }
+  #scores thead th { font-size: 12px; padding-right: 5px; }
+  #scores :is(td, td:last-child, .test tbody th) { padding-right: 5px; }
+  #scores .falls td { line-height: 1.25; }
+  #scores .falls td b { white-space: normal; width: min-content; min-width: 6ch; }
+  #scores .falls td > span { font-size: 12px; }
+  #scores .falls td i { display: block; margin: 0 0 4px; }
   #mobile { display: flex; gap: 10px; position: fixed; z-index: 8; left: 12px; right: 12px; bottom: var(--foot); max-width: 480px; margin: 0 auto; }
   #mobile button { flex: 1; min-height: 44px; }
 

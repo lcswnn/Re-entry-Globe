@@ -67,7 +67,7 @@ for (const [width, height] of [[360, 640], [375, 553], [390, 664]]) {
       await expect(page.locator("#right")).toContainText("4,000");
       await expect(card(page)).toBeHidden();
       await noSideways(page);
-      await page.locator("#detail").getByRole("button", { name: "Back" }).tap();
+      await page.locator("#detail").getByRole("button", { name: "Close" }).tap();
       await expect(page.locator("#right")).toBeHidden();
       await expect(card(page)).toBeVisible();
     });
