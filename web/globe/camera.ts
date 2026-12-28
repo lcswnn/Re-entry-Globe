@@ -21,3 +21,12 @@ export function dragOrbit(view: Required<View>, dx: number, dy: number) {
   view.az += dx * 0.006;
   view.el = Math.min(1.35, Math.max(0.12, view.el + dy * 0.005));
 }
+
+// Zooming: how many times further away the camera moves, so under 1 is closer.
+/** For a turn of the wheel, or a pinch on a trackpad, which browsers send as a wheel with far smaller steps. */
+export function wheelZoom(deltaY: number, pinch: boolean): number {
+  const most = 0.35; // for one step, so that nothing jumps
+  return Math.exp(Math.min(most, Math.max(-most, deltaY * (pinch ? 0.015 : 0.0025))));
+}
+/** For two fingers that were `before` pixels apart and are now `after`. */
+export const pinchZoom = (before: number, after: number) => (before / Math.max(1, after)) ** 1.6;

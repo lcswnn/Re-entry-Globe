@@ -7,7 +7,7 @@ import { mesh } from "topojson-client";
 import atlas from "world-atlas/countries-50m.json";
 import { type Airspaces, levelsAlong } from "./airspaces";
 import { type Body, type Dot, type Glow, type Scene } from "./body";
-import { type HomeView, type View, dragHome, dragOrbit, sideOn } from "./camera";
+import { type HomeView, type View, dragHome, dragOrbit, pinchZoom, sideOn, wheelZoom } from "./camera";
 import { surface } from "./land";
 import { BLUE, LINE, build } from "./model";
 import { type LonLat, vec } from "./orbit";
@@ -370,7 +370,7 @@ export class Globe {
       const other = [...pts.values()].find((p) => p.pointerId !== e.pointerId);
       if (other) {
         const d = (p: PointerEvent) => Math.hypot(p.clientX - other.clientX, p.clientY - other.clientY);
-        zoom(d(last) / Math.max(1, d(e)));
+        zoom(pinchZoom(d(last), d(e)));
       } else this.drag(dx, dy);
       this.spin.move(e.clientX, e.clientY, e.timeStamp);
       moved += Math.abs(dx) + Math.abs(dy);
@@ -384,7 +384,7 @@ export class Globe {
     };
     c.addEventListener("pointerup", end, { signal });
     c.addEventListener("pointercancel", end, { signal });
-    c.addEventListener("wheel", (e) => { e.preventDefault(); zoom(Math.exp(e.deltaY * 0.001)); }, { passive: false, signal });
+    c.addEventListener("wheel", (e) => { e.preventDefault(); zoom(wheelZoom(e.deltaY, e.ctrlKey)); }, { passive: false, signal });
   }
   private pick(x: number, y: number) {
     let best: { d: number; id: string } | null = null;

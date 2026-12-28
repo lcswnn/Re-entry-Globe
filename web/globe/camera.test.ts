@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { expect, test } from "vitest";
-import { dragHome, dragOrbit, sideOn } from "./camera";
+import { dragHome, dragOrbit, pinchZoom, sideOn, wheelZoom } from "./camera";
 import { vec } from "./orbit";
 
 /** Where a point shows: x to the right, y up, from a camera at pos looking at target. */
@@ -41,3 +41,20 @@ for (const az of [-0.5, 0, 0.6, 2.5]) {
     expect(look().y - start.y).toBeLessThan(-0.01); // down
   });
 }
+
+test("the wheel crosses the whole range in a few turns, and back undoes it", () => {
+  expect(wheelZoom(-100, false)).toBeCloseTo(0.78, 2);
+  expect(wheelZoom(100, false) * wheelZoom(-100, false)).toBeCloseTo(1);
+});
+test("a trackpad pinch, with its small steps, counts for more", () => {
+  expect(wheelZoom(-4, true)).toBeLessThan(wheelZoom(-4, false));
+});
+test("one violent step does not jump across the range", () => {
+  expect(wheelZoom(5000, false)).toBeLessThan(1.5);
+  expect(wheelZoom(-5000, true)).toBeGreaterThan(0.65);
+});
+test("fingers moving apart zoom in, and further than they moved", () => {
+  expect(pinchZoom(100, 200)).toBeLessThan(0.5);
+  expect(pinchZoom(200, 100)).toBeGreaterThan(2);
+  expect(pinchZoom(100, 0)).toBeLessThan(Infinity);
+});
