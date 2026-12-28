@@ -239,8 +239,8 @@ export const power = () => {
   tone({ from: 55, to: 120, len: 1.1, attack: 0.5, peak: 0.3, at: 0.05, type: "triangle" });
   tone({ from: 2200, to: 7800, len: 0.5, attack: 0.15, peak: 0.018, at: 0.1 }); // the faint whine of a picture tube
   for (const at of PARTS_AT) { knock(2400, 8, 0.04, 0.18, at); knock(1100, 4, 0.06, 0.24, at + 0.02); }
-  // Four calm notes: up, back a little, then up to the highest, which rings longest.
-  [587, 880, 740, 1175].forEach((pitch, i) => glass(pitch, 0.2, i < 3 ? 1.5 : 1.88, 1.65 + i * 0.24));
+  // Four calm notes: up, back a little, then up to the highest, which rings longest. That one is softer, as high notes sound louder, most of all on a phone.
+  [587, 880, 740, 1175].forEach((pitch, i) => glass(pitch, i < 3 ? 0.14 : 0.1, i < 3 ? 1.5 : 1.88, 1.65 + i * 0.24));
 };
 /** An alarm bell, rung hard. */
 export const alarm = () => { for (let i = 0; i < 9; i++) bell(980, 0.17, 0.22, 0.12 + i * 0.075); };
