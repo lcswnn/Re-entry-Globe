@@ -23,6 +23,10 @@ export function connect(to: BaseAudioContext) {
 
 export function setSound(value: boolean) {
   on = value;
+  // An iPhone's ringer switch silences a page's sounds unless the page says it is playing something, as a video does.
+  // It also pauses any music, so only while the sound is on. Only Safari has this; elsewhere the ringer makes no difference.
+  const { audioSession } = navigator as Navigator & { audioSession?: { type: string } };
+  if (audioSession) audioSession.type = on ? "playback" : "auto";
   if (on) connect(ctx ?? new AudioContext());
   else {
     release();

@@ -94,6 +94,25 @@ test("turning the sound off cuts short what is still ringing, and turning it on 
   await expect.poll(volume).toBeGreaterThan(0.4);
 });
 
+test("with sound on, an iPhone is asked to play it whatever its ringer switch says", async ({ page }) => {
+  await page.addInitScript(() => {
+    // Only Safari has this, so stand in for it.
+    const session = { type: "auto" };
+    Object.defineProperty(navigator, "audioSession", { value: session });
+    const Real = window.AudioContext;
+    window.AudioContext = class extends Real { constructor() { super(); Object.assign(window, { typeAtStart: session.type }); } };
+  });
+  const type = () => page.evaluate(() => (navigator as unknown as { audioSession: { type: string } }).audioSession.type);
+  await serve(page);
+  await page.goto("/");
+  await page.getByRole("button", { name: "POWER ON" }).click();
+  expect(await page.evaluate(() => (window as unknown as { typeAtStart: string }).typeAtStart)).toBe("playback");
+  await page.getByRole("button", { name: "Sound: on" }).click();
+  expect(await type()).toBe("auto");
+  await page.getByRole("button", { name: "Sound: off" }).click();
+  expect(await type()).toBe("playback");
+});
+
 for (const [what, act] of [["cut off", "suspend"], ["left silent, though it claims to be running", "nothing"]] as const) {
   test(`sound comes back after leaving the page and returning, when it was ${what}`, async ({ page }) => {
     await page.addInitScript(() => {
