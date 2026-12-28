@@ -240,7 +240,7 @@ button.strong, button[aria-pressed="true"], button:active { text-shadow: none; }
 
 #demo {
   position: fixed; z-index: 6; left: 50%; bottom: var(--gap); translate: -50% 0; width: min(760px, calc(100vw - 32px));
-  max-height: 62vh; overflow-y: auto;
+  max-height: 56vh; overflow-y: auto; /* taller text scrolls, so the rocket stays in view */
   padding: 22px 28px; background: color-mix(in srgb, var(--deep) 94%, transparent);
   padding-bottom: 0;
 }

@@ -71,3 +71,33 @@ test("the panel keeps clear of the rocket, and its size does not jump as the tex
     if (step < 7) await demo(page).getByRole("button", { name: step === 5 ? "CLOSE" : "Next" }).click();
   }
 });
+
+/** The frame round the rocket, once the camera has stopped. */
+async function settled(page: Page) {
+  let was = "", box: { y: number; height: number } | null = null;
+  await expect.poll(async () => {
+    box = await page.locator("#leader rect").boundingBox();
+    const now = box ? `${Math.round(box.y)} ${Math.round(box.height)}` : "", same = now !== "" && now === was;
+    was = now;
+    return same;
+  }, { intervals: [500], timeout: 10_000 }).toBe(true);
+  return box!;
+}
+
+for (const height of [705, 600, 500]) {
+  test(`in a window only ${height} high, the text scrolls and leaves the rocket in view`, async ({ page }) => {
+    await page.setViewportSize({ width: 1180, height });
+    await serve(page);
+    await page.goto("/#demo");
+    for (let step = 1; step <= 7; step++) {
+      await expect(demo(page)).toContainText(`Step ${step} of 7`);
+      expect(await demo(page).evaluate((d) => d.scrollTop), `step ${step} starts at the top`).toBe(0);
+      const frame = await settled(page);
+      expect(frame.y, `rocket below the top at step ${step}`).toBeGreaterThan(0);
+      expect(frame.y + frame.height, `rocket clear of the text at step ${step}`).toBeLessThan((await demo(page).boundingBox())!.y);
+      await demo(page).evaluate((d) => d.scrollTo(0, d.scrollHeight));
+      await expect(demo(page).locator(".count")).toBeInViewport({ ratio: 1 });
+      if (step < 7) await demo(page).getByRole("button", { name: step === 5 ? "CLOSE" : "Next" }).click();
+    }
+  });
+}

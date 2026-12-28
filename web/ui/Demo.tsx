@@ -42,9 +42,13 @@ export function Demo({ step, call, still, onStep, onCall, onExit }: Props) {
   const s = STEPS[step];
   const last = step === STEPS.length - 1;
   const title = useRef<HTMLHeadingElement>(null);
-  useEffect(() => title.current?.focus({ preventScroll: true }), [step]);
+  const panel = useRef<HTMLElement>(null);
+  useEffect(() => {
+    title.current?.focus({ preventScroll: true });
+    panel.current?.scrollTo(0, 0); // the last step may have been scrolled down
+  }, [step]);
   return (
-    <section id="demo" aria-label="Demo">
+    <section id="demo" aria-label="Demo" ref={panel}>
       <button className="exit" onClick={onExit}>Exit demo</button>
       <h2 tabIndex={-1} ref={title}>{s.title}</h2>
       {s.kind === "reveal" && call && (

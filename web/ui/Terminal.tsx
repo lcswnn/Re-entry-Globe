@@ -33,7 +33,7 @@ const onSmall = (changed: () => void) => {
   m.addEventListener("change", changed);
   return () => m.removeEventListener("change", changed);
 };
-/** On a phone: the middle of the space between the title and whatever lies over the bottom of the globe. */
+/** The middle of the space between the title and whatever lies over the bottom of the globe. */
 function clearMiddle(): number {
   const tops = [...document.querySelectorAll("#demo, .panel.open, #card")].map((e) => e.getBoundingClientRect()).filter((b) => b.height > 0).map((b) => b.top);
   const top = document.getElementById("top")!.getBoundingClientRect().bottom;
@@ -306,8 +306,7 @@ export function Terminal() {
     if (!globe) return;
     const layout = () => {
       globe.resize();
-      if (isSmall()) return; // the frame loop keeps the globe in the clear part of the screen
-      if (inDemo) return globe.shiftTo(0, innerHeight * 0.17);
+      if (isSmall() || inDemo) return; // the frame loop keeps the globe in the clear part of the screen
       // Centred between whatever stands at the sides, and above the time dial.
       const left = document.getElementById("left")!.getBoundingClientRect().right;
       globe.shiftTo(hasSelection || reading ? 0 : -left / 2, hasSelection ? 72 : -14);
@@ -329,6 +328,7 @@ export function Terminal() {
     };
     const loop = (t: number) => {
       if (isSmall()) globe.shiftTo(0, innerHeight / 2 - clearMiddle());
+      else if (inDemo) globe.shiftTo(0, innerHeight / 2 - Math.min(innerHeight / 3, clearMiddle())); // a third of the way down, or higher if the text is tall
       const dt = Math.min(0.25, (t - last) / 1000); // real time even at 4 frames a second, but no leap after a pause
       last = t;
       const wall = Date.now();
