@@ -2,7 +2,7 @@ import { mesh } from "topojson-client";
 import { expect, test } from "vitest";
 import atlas from "world-atlas/countries-50m.json";
 import type { LonLat } from "./orbit";
-import { type World, smooth, smoothArc } from "./smooth";
+import { type World, smooth, smoothArc, thin } from "./smooth";
 
 const world = atlas as unknown as World;
 /** A coast running east for 20 degrees, with a wiggle on it. */
@@ -51,4 +51,16 @@ test("the real map keeps every coast and border, with nothing leaping across it"
     }
     expect(after.flat(2).every(Number.isFinite)).toBe(true);
   }
+});
+test("points on a straight run are left out, and corners stay", () => {
+  expect(thin([[0, 0], [0.2, 0.001], [0.4, 0], [0.6, 0], [0.6, 0.3], [0.6, 0.6]], 0.01)).toEqual([[0, 0], [0.6, 0], [0.6, 0.6]]);
+});
+test("a long straight run still follows the curve of the Earth", () => {
+  const line = thin(Array.from({ length: 101 }, (_, i): LonLat => [i / 10, 49]), 0.01);
+  expect(line.length).toBeLessThan(20);
+  expect(line.slice(1).every((p, i) => p[0] - line[i][0] <= 0.8001)).toBe(true);
+});
+test("a closed line stays closed, and keeps its shape", () => {
+  const ring: LonLat[] = [[0, 0], [0.5, 0], [0.5, 0.5], [0, 0.5], [0, 0]];
+  expect(thin(ring, 0.01)).toEqual(ring);
 });

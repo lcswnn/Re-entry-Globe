@@ -8,6 +8,7 @@ import atlas from "world-atlas/countries-50m.json";
 import { type Airspaces, levelsAlong } from "./airspaces";
 import { type Body, type Dot, type Glow, type Scene } from "./body";
 import { type HomeView, type View, dragHome, dragOrbit, sideOn } from "./camera";
+import { surface } from "./land";
 import { BLUE, LINE, build } from "./model";
 import { type LonLat, vec } from "./orbit";
 import { type Relief, points } from "./relief";
@@ -18,7 +19,8 @@ const world = smooth(atlas as unknown as World, 0.35); // softer than the real c
 
 const AMBER = new THREE.Color("#ffbe3d");
 const HOT = new THREE.Color("#ff8357");
-const DEEP = new THREE.Color("#0f2d92");
+const SEA = new THREE.Color("#0f2d92");
+const LAND = new THREE.Color("#081a5c"); // darker than the sea, like the second ink of a two-colour print
 const LEVELS = [LINE, AMBER, HOT];
 const BODY = 0.0125; // drawn size: heights are true to life, but at true size an object would be far too small to see
 const CLOSE = 0.455; // camera distance that shows an object about 80 pixels wide on a laptop
@@ -106,7 +108,13 @@ export class Globe {
 
   // ---------- Earth ----------
   buildSphere() {
-    this.scene.add(new THREE.Mesh(new THREE.SphereGeometry(0.997, 128, 96), new THREE.MeshBasicMaterial({ color: DEEP })));
+    const sea = new THREE.Mesh(new THREE.SphereGeometry(0.997, 128, 96), new THREE.MeshBasicMaterial({ color: SEA }));
+    sea.renderOrder = -2;
+    // The land is drawn straight after the sea and as high as the coast lines, so the two meet from any angle.
+    // It leaves no depth behind, which would hide the grid and contours just below it.
+    const ground = new THREE.Mesh(surface(world), new THREE.MeshBasicMaterial({ color: LAND, depthWrite: false }));
+    ground.renderOrder = -1;
+    this.scene.add(sea, ground);
     // A thin limb line, always facing the camera, sized to the visible horizon each frame.
     const pts = Array.from({ length: 361 }, (_, i) => new THREE.Vector3(Math.cos((i * Math.PI) / 180), Math.sin((i * Math.PI) / 180), 0));
     this.limb = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: LINE }));

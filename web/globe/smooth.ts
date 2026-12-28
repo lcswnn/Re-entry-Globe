@@ -7,6 +7,8 @@ export type World = Topology<{ countries: GeometryCollection }>;
 // The data cuts land along the date line and the South Pole. Those cuts must not move.
 export const onCut = ([lon, lat]: number[]) => Math.abs(lon) > 179.99 || lat < -89.9;
 
+const SLACK = 0.01; // degrees, about 1 km: less than a pixel, even close up
+
 /** Averages a line along its length. The ends stay put, and a closed line stays closed. Width is in degrees of latitude. */
 export function smoothArc(arc: LonLat[], width: number): LonLat[] {
   const over = (i: number) => i > 0 && Math.abs(arc[i][0] - arc[i - 1][0]) > 180; // the step from 180° east to 180° west
@@ -62,7 +64,24 @@ export function smooth({ transform, ...world }: World, width: number): World {
   const { scale: [kx, ky], translate: [tx, ty] } = transform!;
   const arcs = world.arcs.map((arc) => {
     let x = 0, y = 0;
-    return smoothArc(arc.map(([dx, dy]): LonLat => [(x += dx) * kx + tx, (y += dy) * ky + ty]), width);
+    return thin(smoothArc(arc.map(([dx, dy]): LonLat => [(x += dx) * kx + tx, (y += dy) * ky + ty]), width), SLACK);
   });
   return { ...world, arcs };
+}
+
+/** Leaves out points that hardly bend their line: those within `slack` degrees of a straight run. Long runs keep a point at least every 0.8 degrees, to follow the curve of the Earth. */
+export function thin(arc: LonLat[], slack: number): LonLat[] {
+  const [a, b] = [arc[0], arc[arc.length - 1]];
+  const flat = Math.cos((a[1] * Math.PI) / 180); // a degree of longitude is shorter away from the equator
+  const [dx, dy] = [(b[0] - a[0]) * flat, b[1] - a[1]];
+  const length = dx * dx + dy * dy;
+  let most = slack, turn = 0;
+  for (let i = 1; i < arc.length - 1; i++) {
+    const [x, y] = [(arc[i][0] - a[0]) * flat, arc[i][1] - a[1]];
+    const k = length ? Math.max(0, Math.min(1, (x * dx + y * dy) / length)) : 0;
+    const off = onCut(arc[i]) ? Infinity : Math.hypot(x - k * dx, y - k * dy);
+    if (off > most) { most = off; turn = i; }
+  }
+  if (!turn && arc.length > 2 && Math.hypot(b[0] - a[0], b[1] - a[1]) > 0.8) turn = arc.length >> 1;
+  return turn ? [...thin(arc.slice(0, turn + 1), slack), ...thin(arc.slice(turn), slack).slice(1)] : [a, b];
 }
