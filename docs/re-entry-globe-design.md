@@ -55,7 +55,7 @@ Links straight to an object or to the demo skip the POWER ON step and open with 
 
 - **Look:** blue background, white or near-white outlines, realistic white outline Earth. No goo ball. The owner approved the draft's blue and white look, sound effects and loading bar.
 - **Old screen effect:** scan lines, moving grain, slightly dim corners and a soft glow on text. Lines and grain are drawn to whole device pixels so they look the same on phones and computers. A setting turns the effect off, and reduced motion stops the grain moving.
-- **Lettering:** never "future tech". Josefin Sans Bold in capitals, in the style of retro-futurist posters, is for big words only: the site name, LOADING..., POWER ON, PLAY DEMO, demo step titles and the demo's OPEN and CLOSE buttons. Everything else uses Routed Gothic, based on engraved control-panel lettering, with the digit 1 from Overpass. All three use the SIL Open Font License. The owner approved this pairing.
+- **Lettering:** never "future tech". Josefin Sans Bold in capitals, in the style of retro-futurist posters, is for big words only: the site name, LOADING..., POWER ON, demo step titles and the demo's OPEN and CLOSE buttons. Everything else uses Routed Gothic, based on engraved control-panel lettering, with the digit 1 from Overpass. All three use the SIL Open Font License. The owner approved this pairing.
 - **On-screen only:** if something would not appear on a screen, it is not drawn. That rules out 3D computers, monitor frames, bezels, physical switches, knobs and bulbs.
 - **Sound:** every control uses one soft, low digital tone that steps between pitches: two falling steps for a button (chosen by the owner from five; the pitch changes every press, always within one scale), a soft tick for the dial that rises as it moves along and never ticks more than about 14 times a second, a patter for the demo's typing, and a climb that locks on when the camera moves. (Real panel-button clicks were tried on 23 December 2026 and replaced.) A mistake buzzes, and calling CLOSE rings an alarm bell. POWER ON keeps its breaker, relays and chime. No plain beeps: the owner found them too much like another product. A SOUND: ON / OFF button is always visible.
 - **Outlines:** softened by about 40 km, so coasts and borders read as clean lines while every country stays recognisable.
@@ -75,7 +75,7 @@ Links straight to an object or to the demo skip the POWER ON step and open with 
   - "Is it near me?" has no place yet.
 - **Phones** (reworked on 23 December 2026 after the owner tried it on one):
   - The globe keeps the top of the screen. One sheet at a time lies over the bottom, and the globe centres itself in the space above it.
-  - PLAY DEMO is always at the top right. EXIT DEMO takes its place during the demo.
+  - PLAY DEMO is always at the top right, in the same lettering as "How it works" beside it. EXIT DEMO takes its place during the demo.
   - A selected object's sheet takes at most about a third of the screen. It shows the name, the chance and the time dial; the rest is a scroll away. The time dial is only here.
   - OBJECTS and SETTINGS at the bottom open half-height menus, which take the sheet's place. Touching the globe closes them.
   - The demo never needs scrolling, down to a 375 by 553 screen, and never covers the rocket.

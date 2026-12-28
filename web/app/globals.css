@@ -33,7 +33,7 @@ body {
 
 h1, h2, button, #loadtext { font-family: var(--text); font-weight: 400; }
 b { font-weight: 400; }
-h1, #loadtext, #on, #play, #demo h2, #demo .choice button { font-family: "Poster", var(--text); text-transform: uppercase; letter-spacing: .02em; }
+h1, #loadtext, #on, #demo h2, #demo .choice button { font-family: "Poster", var(--text); text-transform: uppercase; letter-spacing: .02em; }
 h1 { font-size: 32px; line-height: 1; }
 h2 { font-size: 19px; margin-bottom: 10px; }
 a { color: inherit; text-underline-offset: 3px; }
@@ -88,7 +88,6 @@ button.plain { border-color: transparent; background: none; text-decoration: und
 }
 #left { left: var(--gap); display: flex; flex-direction: column; }
 #right { right: var(--gap); bottom: var(--feet); padding: 24px; }
-#play { padding-top: 13px; padding-bottom: 7px; } /* capitals sit high in this font */
 
 #left { --margins: 98px; } /* the column for times and margins, with its gap */
 .filters { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
