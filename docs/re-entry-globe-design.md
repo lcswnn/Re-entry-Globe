@@ -90,6 +90,7 @@ Links straight to an object or to the demo skip the POWER ON step and open with 
 - The path, pulse and glow appear only for the selected object, apart from the lap drawn while pointing at one in the list.
 - The camera locks onto the object and looks at it from almost side-on. The horizon must be visible, and the view must stay far enough out to show country outlines (about 2,000 km top to bottom, on 23 December 2026). A "See landing zone" button moves the camera to the radar pulse.
 - A square frames the selected object. The object is drawn at its true height above the ground, and about 80 pixels wide on a laptop. It is still far larger than true size, or it could not be seen.
+- The drawing depends on what is falling (added on 27 December 2026): nine kinds of rocket stage, four kinds of spacecraft and the ISS, in `web/globe/parts.ts`. The catalogue gives no stage number, so the kind is worked out from the rocket's name. An unknown rocket gets an ordinary upper stage. Each rocket's stage has its own proportions, nozzles and tank joint, from published sizes where there are any; the estimated ones are marked in that file. Longer stages are drawn longer, but squeezed, so that a 1 m motor and a 33 m core stage can both be seen.
 
 ### Airspace levels
 

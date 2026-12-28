@@ -2,6 +2,7 @@
 import { type Body, type Dot, dotted, follow } from "@/globe/body";
 import type { View } from "@/globe/camera";
 import type { Mode } from "@/globe/Globe";
+import { lookOf } from "@/globe/parts";
 import type { Fall } from "@/lib/types";
 import { oneDecimalPct } from "@/lib/view";
 import hindcast from "./hindcast.json";
@@ -41,7 +42,7 @@ export const DEMO_LANDS = demoTime(61);
 export const demoBody: Body = {
   id: "demo",
   name: "Long March 5B core stage",
-  shape: "stage",
+  look: lookOf("stage", "CZ-5B R/B"),
   landsAt: DEMO_LANDS,
   ...follow(hindcast.track as Track, DEMO_LANDS),
 };

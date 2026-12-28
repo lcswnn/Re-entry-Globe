@@ -53,6 +53,7 @@ export function HowItWorks() {
       <p>Large satellites have not been checked this way, and neither have the airspace chances.</p>
       <h2>What is tracked</h2>
       <p>Rocket stages, and satellites with a radar size of at least 5 m². Starlinks are designed to burn up, so they have their own button. Satellites whose size is not published can be missed. Objects in stretched orbits are left out until the orbit rounds out, because the model does badly on them.</p>
+      <p>Each is drawn as the kind of part it is, such as a core stage, an upper stage, a small kick stage or a solid motor. The catalogue names the rocket but not the stage, so this is worked out from the name, and a rocket the site does not know gets an ordinary upper stage. Stages have roughly the proportions of the real ones, estimated where no size is published. The drawings are simplified, far larger than life, and not to scale with each other.</p>
       <h2>Sources</h2>
       <p>Orbits, catalogue and solar activity: <Out to="https://celestrak.org">CelesTrak</Out>. Newest orbits, and past ones for the accuracy check and the demo: <Out to="https://www.space-track.org">Space-Track</Out>.</p>
       <p>Airspace boundaries: adapted from the <Out to="https://github.com/vatsimnetwork/vatspy-data-project">VAT-Spy Data Project</Out>, <Out to="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</Out>. Flight-simulation volunteers made them. They are not an official source.</p>

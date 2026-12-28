@@ -2,6 +2,7 @@
 import type { Fall, Item, Level, OrbitData } from "@/lib/types";
 import { PLACEABLE_MARGIN_H, chancesNow, headline, isPast, levelOver, stage } from "@/lib/view";
 import { EARTH_RADIUS, type LonLat, apart, between, heightAt, periodMs, positionAt } from "./orbit";
+import { type Look, lookOf } from "./parts";
 
 const MINUTE = 60_000;
 const FINAL_LAP = 88 * MINUTE;
@@ -14,7 +15,7 @@ export interface Course { at(ms: number): LonLat; height(ms: number): number }
 export interface Body extends Course {
   id: string;
   name: string;
-  shape: "stage" | "satellite" | "iss";
+  look: Look; // what it is drawn as
   landsAt: number | null; // when it reaches the ground, if that is being drawn
   level?: Level; // colours its star
 }
@@ -49,7 +50,7 @@ const inOrbit = (o: OrbitData): Course => ({
 
 export function bodyOf(item: Item, now: Date): Body {
   const { fall } = item;
-  const base = { id: String(item.norad), name: item.name, shape: item.kind === "burns_up" ? "satellite" : item.kind } as const;
+  const base = { id: String(item.norad), name: item.name, look: lookOf(item.kind, item.name) };
   const orbiting = inOrbit(item.orbit);
   if (!fall) return { ...base, ...orbiting, landsAt: null };
   if (stage(item, now) === "overdue") {
