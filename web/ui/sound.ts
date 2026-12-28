@@ -1,6 +1,6 @@
 // The terminal's sounds: soft digital steps for the controls, relays and a chime for POWER ON. All made on the fly, so there are no audio files.
 let ctx: BaseAudioContext | undefined;
-let master: AudioNode;
+let master: GainNode;
 let on = false;
 let left = false; // whether the page has been left, by going away or by not being used, since the audio was started
 let hum: ConstantSourceNode | undefined; // what holds the speakers open
@@ -23,8 +23,11 @@ export function connect(to: BaseAudioContext) {
 
 export function setSound(value: boolean) {
   on = value;
-  if (on && !ctx) connect(new AudioContext());
-  if (!on) release();
+  if (on) connect(ctx ?? new AudioContext());
+  else {
+    release();
+    if (ctx) master.gain.setTargetAtTime(0, ctx.currentTime, 0.02); // the chime may still be ringing
+  }
   wake();
 }
 
@@ -122,6 +125,12 @@ function knock(freq: number, ring: number, len: number, peak: number, at = 0) {
 function bell(pitch: number, peak: number, len: number, at = 0) {
   for (const [ratio, loud, long] of [[1, 1, 1], [2.76, 0.5, 0.5], [5.4, 0.25, 0.22]])
     tone({ from: pitch * ratio, len: len * long, peak: peak * loud, at });
+}
+
+/** A softer bell, like a rubbed glass: its overtones are in tune and fade early. */
+function glass(pitch: number, peak: number, len: number, at = 0) {
+  for (const [ratio, loud, long] of [[1, 1, 1], [2.003, 0.3, 0.6], [3.01, 0.1, 0.3]])
+    tone({ from: pitch * ratio, len: len * long, peak: peak * loud, at, attack: 0.012 });
 }
 
 /** A main breaker closing, for POWER ON. */
@@ -226,7 +235,8 @@ export const power = () => {
   tone({ from: 55, to: 120, len: 1.1, attack: 0.5, peak: 0.3, at: 0.05, type: "triangle" });
   tone({ from: 2200, to: 7800, len: 0.5, attack: 0.15, peak: 0.018, at: 0.1 }); // the faint whine of a picture tube
   for (const at of PARTS_AT) { knock(2400, 8, 0.04, 0.18, at); knock(1100, 4, 0.06, 0.24, at + 0.02); }
-  [587, 784, 1175].forEach((pitch, i) => bell(pitch, 0.2, 0.9 + i * 0.3, 1.65 + i * 0.14));
+  // Four calm notes: up, back a little, then up to the highest, which rings longest.
+  [587, 880, 740, 1175].forEach((pitch, i) => glass(pitch, 0.2, i < 3 ? 1.5 : 1.88, 1.65 + i * 0.24));
 };
 /** An alarm bell, rung hard. */
 export const alarm = () => { for (let i = 0; i < 9; i++) bell(980, 0.17, 0.22, 0.12 + i * 0.075); };

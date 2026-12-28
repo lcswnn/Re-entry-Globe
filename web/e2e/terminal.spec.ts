@@ -75,6 +75,25 @@ test("buttons sound once per press, and are silent with sound off", async ({ pag
   expect(await added(async () => { await page.mouse.down(); await page.mouse.up(); await page.keyboard.press("Enter"); })).toBe(0);
 });
 
+test("turning the sound off cuts short what is still ringing, and turning it on again brings the sound back", async ({ page }) => {
+  await page.addInitScript(() => {
+    const real = AudioNode.prototype.connect as (...to: unknown[]) => AudioNode;
+    AudioNode.prototype.connect = function (this: AudioNode, ...to: unknown[]) {
+      if (this instanceof GainNode && to[0] instanceof DynamicsCompressorNode) Object.assign(window, { volume: this.gain });
+      return real.apply(this, to);
+    } as typeof AudioNode.prototype.connect;
+  });
+  const volume = () => page.evaluate(() => (window as unknown as { volume: AudioParam }).volume.value);
+  await serve(page);
+  await page.goto("/");
+  await page.getByRole("button", { name: "POWER ON" }).click();
+  expect(await volume()).toBeGreaterThan(0.4);
+  await page.getByRole("button", { name: "Sound: on" }).click();
+  await expect.poll(volume).toBeLessThan(0.001);
+  await page.getByRole("button", { name: "Sound: off" }).click();
+  await expect.poll(volume).toBeGreaterThan(0.4);
+});
+
 for (const [what, act] of [["cut off", "suspend"], ["left silent, though it claims to be running", "nothing"]] as const) {
   test(`sound comes back after leaving the page and returning, when it was ${what}`, async ({ page }) => {
     await page.addInitScript(() => {
