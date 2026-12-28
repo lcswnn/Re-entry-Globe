@@ -72,20 +72,25 @@ test("the panel keeps clear of the rocket, and its size does not jump as the tex
   }
 });
 
-/** The frame round the rocket, once the camera has stopped. */
-async function settled(page: Page) {
-  let was = "", box: { y: number; height: number } | null = null;
-  await expect.poll(async () => {
-    box = await page.locator("#leader rect").boundingBox();
-    const now = box ? `${Math.round(box.y)} ${Math.round(box.height)}` : "", same = now !== "" && now === was;
-    was = now;
-    return same;
-  }, { intervals: [500], timeout: 10_000 }).toBe(true);
-  return box!;
-}
+/**
+ * The frame round the rocket, once the camera has stopped. A slow machine can go half a second between
+ * two frames in mid-flight, so it must stay put for 3 drawn frames as well as for half a second.
+ */
+const settled = (page: Page) => page.evaluate(() => new Promise<{ y: number; height: number }>((done) => {
+  let was = "", since = 0, frames = 0;
+  const look = (t: number) => {
+    const { y, height } = document.querySelector("#leader rect")!.getBoundingClientRect();
+    const now = `${Math.round(y)} ${Math.round(height)}`;
+    if (now !== was || !height) [was, since, frames] = [now, t, 0];
+    else if (++frames >= 3 && t - since >= 500) return done({ y, height });
+    requestAnimationFrame(look);
+  };
+  requestAnimationFrame(look);
+}));
 
 for (const height of [705, 600, 500]) {
   test(`in a window only ${height} high, the text scrolls and leaves the rocket in view`, async ({ page }) => {
+    test.slow(); // seven camera flights
     await page.setViewportSize({ width: 1180, height });
     await serve(page);
     await page.goto("/#demo");

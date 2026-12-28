@@ -112,6 +112,7 @@ for (const [what, act] of [["cut off", "suspend"], ["left silent, though it clai
 }
 
 test("the speakers are held open while the page is in use, and let go when it is not", async ({ page }) => {
+  test.slow(); // the skipped minutes take a slow machine nearly one real minute
   // Browsers close a silent page's output after 30 seconds, and the next short sound is lost while it opens again.
   await page.clock.install();
   await page.addInitScript(() => {
