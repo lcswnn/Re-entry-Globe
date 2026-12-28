@@ -14,26 +14,38 @@ export async function closeDb() {
   pool = undefined;
 }
 
-// Fallen objects are left out, as are overdue ones 48 hours after their window
-// and Starlinks whose orbit data has stopped arriving. If the newest run found an object not to be due,
+// What may still be up. Overdue objects leave 48 hours after their window, for the past falls below,
+// and Starlinks once their orbit data stops arriving. If the newest run found an object not to be due,
 // its prediction is withdrawn; if it could not use the newest orbit, the last prediction stands until its window ends.
-// A reported fall is listed for 48 hours after the report, whatever else is known.
 const ITEMS = `
   select o.norad, o.name, o.kind, o.owner, o.launched::text as launched, o.rcs, o.orbit,
          p.nominal_at, p.low_at, p.high_at, p.margin_h, p.lon, p.lat, p.chances, p.made_at, c.path, c.track, c.moments,
-         o.last_check = 'unusable' as outdated, o.reported_down_at is not null as down
+         o.last_check = 'unusable' as outdated
   from objects o
   left join lateral (
     select * from predictions where norad = o.norad order by made_at desc, id desc limit 1
   ) p on o.kind in ('stage', 'satellite')
   left join current_paths c on c.prediction_id = p.id
-  where case when o.reported_down_at is not null then o.reported_down_at > $1::timestamptz - interval '48 hours'
-    when o.decayed_on is not null then false else case o.kind
+  where o.reported_down_at is null and o.decayed_on is null and case o.kind
     when 'iss' then true
     when 'burns_up' then (o.orbit->>'epoch')::timestamptz > $1::timestamptz - interval '3 days'
     else o.last_check <> 'not_due' and p.high_at >
-      $1::timestamptz - case o.last_check when 'unusable' then interval '0' else interval '48 hours' end end end
+      $1::timestamptz - case o.last_check when 'unusable' then interval '0' else interval '48 hours' end end
   order by p.nominal_at nulls last, o.kind desc, o.name`;
+
+// The newest past falls, and objects whose window closed 48 hours ago with no word of a fall. Something is down only if
+// Space-Track or the catalogue says so. The catalogue gives a day, so its falls are set beside the last prediction made before that day began.
+const PAST = `
+  select o.norad, o.name, o.kind, o.owner, o.launched::text as launched, o.rcs, o.orbit, o.decayed_on::text as day, d.down, p.*
+  from objects o
+  cross join lateral (select o.reported_down_at is not null or o.decayed_on is not null as down, o.decayed_on::timestamp at time zone 'UTC' as day_began) d
+  left join lateral (
+    select nominal_at, low_at, high_at, margin_h, lon, lat, chances, made_at from predictions
+    where norad = o.norad and (not d.down or made_at < d.day_began) order by made_at desc, id desc limit 1
+  ) p on true
+  where o.kind in ('stage', 'satellite') and (d.down or p.high_at <= $1::timestamptz - interval '48 hours')
+  order by coalesce(d.day_began, o.reported_down_at, p.high_at) desc, o.norad
+  limit 5`;
 
 // Each reported fall, with the last prediction made before it.
 const FALLS = `
@@ -65,16 +77,20 @@ async function fallsOf(norads: number[]): Promise<Map<number, { report: FallRepo
 }
 
 export async function getFeed(now: Date): Promise<Feed> {
-  const [objects, runs] = await Promise.all([
+  const [objects, past, runs] = await Promise.all([
     db().query(ITEMS, [now]),
+    db().query(PAST, [now]),
     db().query("select finished_at as at, left_out from runs where status in ('ok', 'partial') order by finished_at desc limit 1"),
   ]);
-  const falls = await fallsOf(objects.rows.filter((r) => r.down).map((r) => r.norad));
+  const falls = await fallsOf(past.rows.filter((r) => r.down).map((r) => r.norad));
   const updated: Date | undefined = runs.rows[0]?.at;
-  const items = objects.rows.map((r): Item => ({
-    norad: r.norad, name: r.name, kind: r.kind, owner: r.owner, launched: r.launched, rcs: r.rcs, orbit: r.orbit,
-    fall: r.down ? falls.get(r.norad)?.fall ?? null : fallOf(r),
-    down: r.down ? { report: falls.get(r.norad)?.report ?? null } : null,
-  }));
+  const items = [...objects.rows, ...past.rows].map((r): Item => {
+    const told = falls.get(r.norad);
+    return {
+      norad: r.norad, name: r.name, kind: r.kind, owner: r.owner, launched: r.launched, rcs: r.rcs, orbit: r.orbit,
+      fall: told ? told.fall : fallOf(r),
+      down: r.down ? { report: told?.report ?? null, day: r.day } : null,
+    };
+  });
   return { items, leftOut: runs.rows[0]?.left_out ?? 0, updatedAt: updated?.toISOString() ?? null, stale: !updated || now.getTime() - updated.getTime() > STALE_AFTER_MS };
 }

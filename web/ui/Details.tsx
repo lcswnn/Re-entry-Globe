@@ -45,6 +45,9 @@ export function HowItWorks() {
       <p>95% of the simulated falls land inside the window. The spread between runs was set from past falls. Every prediction is saved and never edited. They stop once Space-Track reports that the object has fallen.</p>
       <p>That report often comes hours after the fall. Until then, the estimate hardly moves unless a newer orbit arrives, and the site says how likely the object is to be down already: the share of simulated falls whose time has passed. It never says more than {MOST_SURE * 100}%, because on past falls anything surer was wrong too often.</p>
       <p>Here, a fall is counted where the object drops below 80 km, about where it breaks up. Surviving pieces travel on along the same path, and can land hundreds of kilometres further on.</p>
+      <h2>Past falls</h2>
+      <p>The list keeps the newest falls, up to five, of objects this site had predicted. An object counts as fallen only when Space-Track or the public catalogue says so, never because our window closed. If neither has 48 hours after the window, it is listed as &ldquo;no fall confirmed&rdquo;.</p>
+      <p>The catalogue gives only the day. Those falls are set beside our last estimate made before that day began, so it cannot have been made after the fall.</p>
       <h2>Accuracy</h2>
       <p>Checked on {BACKTEST.objects} rocket bodies that had already fallen, using only what had been published at the time, from 3 hours to 10 days before each fall. The true time was inside the stated window in {Math.round(BACKTEST.insideWindow * 100)}% of {BACKTEST.predictions} predictions. The typical error was {Math.round(BACKTEST.medianErrorPct)}% of the time left.</p>
       <p>Large satellites have not been checked this way, and neither have the airspace chances.</p>

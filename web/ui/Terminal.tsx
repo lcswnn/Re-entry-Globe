@@ -3,10 +3,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { DEMO_LANDS, STEPS, demoBody, demoPath, demoTime } from "@/demo/steps";
 import { Airspaces } from "@/globe/airspaces";
-import { bodyOf, dialEnd, lap, scene } from "@/globe/body";
+import { bodyOf, dialEnd, lap, overlook, scene } from "@/globe/body";
 import type { Globe } from "@/globe/Globe";
 import type { Feed, Item } from "@/lib/types";
-import { ago, span, stage } from "@/lib/view";
+import { ago, isPast, span, stage } from "@/lib/view";
 import { Boot, SECTIONS } from "./Boot";
 import { type Call, Demo } from "./Demo";
 import { Calculation, HowItWorks } from "./Details";
@@ -59,8 +59,8 @@ async function loadFeed(): Promise<Feed> {
   return r.json();
 }
 
-/** An object that is down, or should be, with no place to show for it: nothing honest to draw. */
-const isPlaceless = (item: Item, now: Date) => (item.down ? !item.down.report : stage(item, now) === "overdue" && !item.fall?.track.length);
+/** An object with nowhere honest to draw it: a past fall has only marks on the ground, and an overdue one may have no known place. */
+const isPlaceless = (item: Item, now: Date) => isPast(item, now) || (stage(item, now) === "overdue" && !item.fall?.track.length);
 
 // Each digit sits in its own slot so the clock does not shuffle as it ticks.
 function Clock() {
@@ -100,6 +100,7 @@ export function Terminal() {
   const canvas = useRef<HTMLCanvasElement>(null);
   const labels = useRef(new Map<string, HTMLElement>());
   const pulseLabel = useRef<HTMLSpanElement>(null);
+  const guessLabel = useRef<HTMLSpanElement>(null);
   const lapLabel = useRef<HTMLSpanElement>(null);
   const leader = useRef<SVGPathElement>(null);
   const frame = useRef<SVGRectElement>(null);
@@ -255,13 +256,16 @@ export function Terminal() {
   // Redraw the selected object's scene when it is picked, when its data or stage changes, and every
   // 10 minutes, as the lap and the window ahead move on.
   const drawable = selected && !isPlaceless(selected, now) ? selected : null;
-  const sceneKey = drawable && [
-    drawable.norad, drawable.down?.report?.at, drawable.fall?.madeAt, drawable.orbit.epoch, stage(drawable, now),
+  const past = selected && isPast(selected, now) ? selected : null;
+  const shown = drawable ?? past;
+  const pastKey = past && [past.norad, past.down?.report?.at, past.fall?.madeAt].join();
+  const sceneKey = past ? pastKey : drawable && [
+    drawable.norad, drawable.fall?.madeAt, drawable.orbit.epoch, stage(drawable, now),
     drawable.fall && Date.parse(drawable.fall.nominalAt) <= now.getTime(), Math.floor(now.getTime() / 600_000),
   ].join();
   useEffect(() => {
     if (!globe || inDemo) return;
-    if (drawable) globe.select(scene(drawable, now), airspaces); else globe.clearSelection();
+    if (shown) globe.select(scene(shown, now), airspaces); else globe.clearSelection();
   // eslint-disable-next-line react-hooks/exhaustive-deps -- sceneKey says when the scene really changes
   }, [globe, airspaces, sceneKey, inDemo]);
 
@@ -270,6 +274,12 @@ export function Terminal() {
   const focusId = drawable ? String(drawable.norad) : null;
   useEffect(() => {
     if (!globe || inDemo) return;
+    const over = past && overlook(scene(past, now));
+    if (over) {
+      globe.focusOn(null);
+      globe.go("home", { lon: over[0], lat: over[1], dist: 4.4 });
+      return;
+    }
     if (!focusId) {
       const last = globe.focus;
       const at = last && last.body.id !== "demo" ? last.body.at(last.ms) : null;
@@ -279,7 +289,8 @@ export function Terminal() {
     }
     globe.focusOn(focusId);
     if (ground && located && globe.pulse) globe.go("ground", { az: 0.5, el: 0.75, dist: 0.7 }); else globe.go("object");
-  }, [globe, focusId, ground, located, inDemo]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- pastKey says when a past fall's marks really change
+  }, [globe, focusId, pastKey, ground, located, inDemo]);
 
   useEffect(() => {
     if (!globe || step === null) return;
@@ -327,6 +338,12 @@ export function Terminal() {
       el.style.display = s?.visible ? "" : "none";
       if (s) el.style.transform = `translate(${Math.round(s.x + dx)}px, ${Math.round(s.y + dy)}px)`;
     };
+    /** How far to move a past fall's label to centre it on its mark, clear of the panels. */
+    const centred = (el: HTMLElement | null, p: Parameters<Globe["project"]>[0] | undefined | null, dy: number): [number, number] => {
+      if (!el || !p) return [0, 0];
+      const { x } = globe.project(p), clear = clearBox(el.offsetWidth);
+      return [Math.max(clear.left, Math.min(clear.right, x - el.offsetWidth / 2)) - x, dy];
+    };
     const loop = (t: number) => {
       if (isSmall()) globe.shiftTo(0, innerHeight / 2 - clearMiddle());
       const dt = Math.min(0.25, (t - last) / 1000); // real time even at 4 frames a second, but no leap after a pause
@@ -352,7 +369,8 @@ export function Terminal() {
         label(el, open && m?.group.visible ? m.group.position : null);
       }
       // In the close view the line to the card leaves to the right, so the label goes underneath. In the demo the text is underneath, so it goes to the right.
-      label(pulseLabel.current, globe.pulse?.point ?? null, ...(inDemo ? [70, -80] : globe.mode === "ground" ? [-70, 62] : selected?.down ? [globe.frameSize() / 2 + 10, 10] : [16, 14]));
+      label(pulseLabel.current, globe.pulse?.point ?? null, ...(inDemo ? [70, -80] : globe.mode === "ground" ? [-70, 62] : past ? centred(pulseLabel.current, globe.pulse?.point, -56) : [16, 14]));
+      label(guessLabel.current, !inDemo && past ? globe.guess : null, ...centred(guessLabel.current, globe.guess, 26));
 
       label(lapLabel.current, located && !inDemo ? globe.lapSpot(clearBox(lapLabel.current!.offsetWidth)) : null, 14, 2);
 
@@ -378,7 +396,7 @@ export function Terminal() {
     };
     id = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(id);
-  }, [globe, inDemo, still, selected, drawable, focusId, dial, now, hasSelection, located]);
+  }, [globe, inDemo, still, selected, drawable, past, focusId, dial, now, hasSelection, located]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -403,7 +421,7 @@ export function Terminal() {
     if (isSmall()) setPanel("right");
   };
   const toggle = (set: (f: (v: boolean) => boolean) => void) => () => set((v) => !v);
-  const timeDial = selected && !selected.down && <TimeDial item={selected} now={now} dial={dial} dialEnd={dialEnd(selected, now)} small={small} onDial={onDial} />;
+  const timeDial = selected && !past && <TimeDial item={selected} now={now} dial={dial} dialEnd={dialEnd(selected, now)} small={small} onDial={onDial} />;
   const settings = (
     <Settings sound={sound} still={still} old={old} onSound={() => { changeSound(!sound); if (!sound) snd.press(); }} onStill={toggle(setStill)} onOld={toggle(setOld)} />
   );
@@ -423,6 +441,7 @@ export function Terminal() {
           {inDemo ? "10:01 UTC" : located && selected.fall ? <>Most likely, ± {span(selected.fall.marginH)}{laps > 1 && <><br />Likeliest of {laps} laps</>}</>
             : selected?.down?.report ? `Fell here, ± ${span(selected.down.report.windowMin / 60)}` : ""}
         </span>
+        <span className="guess" style={{ display: "none" }} ref={guessLabel}>We estimated here</span>
         <span className="laps" style={{ display: "none" }} ref={lapLabel}>{laps > 1 ? `Likeliest of ${laps} laps` : ""}</span>
       </div>
 

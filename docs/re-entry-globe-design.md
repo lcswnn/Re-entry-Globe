@@ -126,6 +126,13 @@ Each past event has two separate verdicts:
 - **What happened:** where it fell and whether that was in the airspace. Locations are often estimates and are labelled as such.
 - **Was it a fair call?** Judged only on what was known at the time.
 
+**Past falls** (added on 27 December 2026) is the first part of this. The object list ends with the newest falls of objects the site had predicted, up to five, each beside our estimate:
+
+- Only Space-Track or the public catalogue can say that something fell. If neither has 48 hours after our window closed, the entry reads "No fall confirmed".
+- The catalogue gives only a day, so that fall is set beside our last estimate from before the day began. It cannot have been made after the fall.
+- With `db/show-falls.sql` applied, the exact time and place appear too, beside our last estimate before that time, with both places marked on the globe.
+- The list has no replays of older falls. It starts short and fills up as objects come down.
+
 The scorecard then compares stated percentages and windows with outcomes, always showing the sample size. Tests on past events are labelled as tests.
 
 ## Locked decisions

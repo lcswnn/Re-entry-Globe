@@ -40,13 +40,26 @@ export function passed(): Item {
   const base = located({ orbit: orbit({ epoch: iso(now - 12 * HOUR) }) });
   return { ...base, fall: { ...base.fall!, nominalAt: iso(now - HOUR), lowAt: iso(now - 3 * HOUR), highAt: iso(now + 2 * HOUR) } };
 }
+/** The catalogue gives only the day, and our estimate from the day before had the day right. */
+export function catalogued(over: Partial<Item> = {}): Item {
+  const day = Math.floor(Date.now() / (24 * HOUR)) * 24 * HOUR - 24 * HOUR, base = located(over);
+  return {
+    ...base, down: { report: null, day: iso(day).slice(0, 10) },
+    fall: { ...base.fall!, madeAt: iso(day - HOUR), lowAt: iso(day + 6 * HOUR), nominalAt: iso(day + 11 * HOUR), highAt: iso(day + 20 * HOUR), marginH: 7, chances: [], track: [], path: [] },
+  };
+}
+/** Its window closed 3 days ago, and nobody has said that it fell. */
+export function unconfirmed(over: Partial<Item> = {}): Item {
+  const at = Date.now() - 72 * HOUR, base = located(over);
+  return { ...base, fall: { ...base.fall!, madeAt: iso(at - 9 * HOUR), lowAt: iso(at - 8 * HOUR), nominalAt: iso(at - 4 * HOUR), highAt: iso(at), marginH: 4 } };
+}
 /** Reported down 3 hours ago: with where and when it fell, or without if that may not be shown. */
-export function down(shown: boolean): Item {
-  const now = Date.now(), base = located();
-  if (!shown) return { ...base, fall: null, down: { report: null } };
+export function down(shown: boolean, over: Partial<Item> = {}): Item {
+  const now = Date.now(), base = located(over);
+  if (!shown) return { ...base, fall: null, down: { report: null, day: null } };
   const at = now - 7 * HOUR;
   return {
-    ...base, down: { report: { at: iso(at), windowMin: 1, lon: -9.5, lat: -12.5 } },
+    ...base, down: { report: { at: iso(at), windowMin: 1, lon: -9.5, lat: -12.5 }, day: null },
     fall: { ...base.fall!, madeAt: iso(at - HOUR), lowAt: iso(at - HOUR / 2), nominalAt: iso(at + 2 * HOUR), highAt: iso(at + 5 * HOUR), chances: [], track: [], path: [] },
   };
 }

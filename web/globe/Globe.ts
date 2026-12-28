@@ -51,6 +51,7 @@ export class Globe {
   readonly markers = new Map<string, Marker>();
   mode: Mode = "home";
   pulse: { group: THREE.Group; waves: THREE.Line<THREE.BufferGeometry, THREE.LineBasicMaterial>[]; point: THREE.Vector3 } | null = null;
+  guess: THREE.Vector3 | null = null;
 
   private star = starburst();
   private hinted = new THREE.Group();
@@ -247,7 +248,7 @@ export class Globe {
   clearSelection() {
     this.dispose3d(this.selection);
     this.selection.clear();
-    this.pulse = this.flight = this.lapAt = null;
+    this.pulse = this.guess = this.flight = this.lapAt = null;
     this.lapSpots = [];
   }
   select(scene: Scene, airspaces: Airspaces | null) {
@@ -256,6 +257,7 @@ export class Globe {
     if (scene.likeliest.length) this.flight = flight;
     if (scene.ribbon.length > 1) this.track(scene, airspaces);
     if (scene.pulse) this.addPulse(...scene.pulse);
+    if (scene.guess) this.addGuess(...scene.guess);
   }
   dotted(dots: Dot[], into = this.selection) {
     const p = dots.flatMap(({ lon, lat, height }) => [...V(lon, lat, 1 + Math.max(LIFT, height))]);
@@ -316,15 +318,23 @@ export class Globe {
     this.pulse = { group: g, waves, point: c };
   }
 
+  /** A plain diamond, which stays quiet beside the pulse of a real fall. */
+  private addGuess(lon: number, lat: number) {
+    const c = V(lon, lat, 1.004), s = 0.045;
+    const g = this.lines([0, s, 0, s, 0, 0, s, 0, 0, 0, -s, 0, 0, -s, 0, -s, 0, 0, -s, 0, 0, 0, s, 0], 0.95);
+    g.add(this.dots([0, 0, 0], LINE, 5));
+    g.position.copy(c);
+    g.lookAt(c.clone().multiplyScalar(2));
+    this.selection.add(g);
+    this.guess = c;
+  }
+
   // ---------- camera ----------
   go(mode: "home", view?: HomeView): void;
   go(mode: "object" | "ground", view?: View): void;
   go(mode: Mode, view: HomeView & View = {}) {
     this.spin.stop();
-    if (mode === "home" && this.mode === "home") { // already there, so nothing to fly: a flight would lag behind a drag
-      Object.assign(this.home, view);
-      return;
-    }
+    if (mode === "home" && this.mode === "home" && view.lon === undefined) return; // already there: a flight would lag behind a drag
     this.mode = mode;
     this.from = { pos: this.camera.position.clone(), target: (this.target ?? new THREE.Vector3()).clone(), up: this.camera.up.clone() };
     this.blend = this.still || !this.target ? 1 : 0;
@@ -428,7 +438,7 @@ export class Globe {
     this.camera.aspect = innerWidth / innerHeight;
   }
   frame(now: number, dt: number) {
-    if (this.mode === "home" && !this.still && !this.touched) this.home.lon += dt * 1.6;
+    if (this.mode === "home" && !this.still && !this.touched && !this.pulse && !this.guess) this.home.lon += dt * 1.6;
     if (this.spin.turning) this.drag(...this.spin.step(dt, this.mode === "home" ? GLIDE.far : GLIDE.near));
     const w = this.wanted();
     this.blend = Math.min(1, this.blend + dt / 2.1);
