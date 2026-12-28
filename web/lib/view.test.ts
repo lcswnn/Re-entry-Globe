@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { NOW as now, item, iss, starlink } from "@/test/items";
-import { MOST_SURE, ago, chancesNow, downChance, downWords, headline, levelOf, levelOver, oneDecimalPct, ownerName, place, span, stage, timing, verdict } from "./view";
+import { MOST_SURE, WAIT_H, ago, chancesNow, dayVerdict, downChance, downWords, headline, isPast, levelOf, levelOver, oneDecimalPct, ownerName, place, span, stage, timing, verdict } from "./view";
 
 test("levels", () => {
   expect([0.0099, 0.01, 0.0499, 0.05].map(levelOf)).toEqual([0, 1, 1, 2]);
@@ -62,7 +62,7 @@ test("the chance that it is down already grows through the window, and stops sho
 
 test("no chance of being down for what is not predicted, or is known to be down", () => {
   expect(downChance(iss, now)).toBe(0);
-  expect(downChance(item({ inHours: -1, down: { report: null } }), now)).toBe(0);
+  expect(downChance(item({ inHours: -1, down: { report: null, day: null } }), now)).toBe(0);
 });
 
 test("the chance of being down is given to the nearest 5%", () => {
@@ -107,10 +107,10 @@ test("without times, the saved chances are used as they are", () => {
 const report = { at: "2026-12-23T14:59:00Z", windowMin: 1, lon: -9.5, lat: -12.5 };
 
 test("an object reported down is fallen, whatever its last prediction said", () => {
-  expect(stage(item({ down: { report } }), now)).toBe("fallen");
-  expect(stage({ ...item(), fall: null, down: { report: null } }, now)).toBe("fallen");
-  expect(timing(item({ down: { report } }), now)).toBe("Fell 23 Dec, 14:59 UTC");
-  expect(timing({ ...item(), fall: null, down: { report: null } }, now)).toBe("Reported to have fallen");
+  expect(stage(item({ down: { report, day: null } }), now)).toBe("fallen");
+  expect(stage({ ...item(), fall: null, down: { report: null, day: null } }, now)).toBe("fallen");
+  expect(timing(item({ down: { report, day: null } }), now)).toBe("Fell 23 Dec, 14:59 UTC");
+  expect(timing({ ...item(), fall: null, down: { report: null, day: null } }, now)).toBe("Reported to have fallen");
 });
 
 test("the verdict says how far off the guess was, and whether the window held it", () => {
@@ -118,4 +118,23 @@ test("the verdict says how far off the guess was, and whether the window held it
   expect(at("2026-12-23T16:59:00Z", "2026-12-23T14:59:00Z", "2026-12-23T20:00:00Z")).toEqual({ missedBy: "2 hours too late", held: true });
   expect(at("2026-12-23T14:29:00Z", "2026-12-23T12:00:00Z", "2026-12-23T14:58:00Z")).toEqual({ missedBy: "30 min too early", held: false });
   expect(at("2026-12-23T14:59:30Z", "2026-12-23T12:00:00Z", "2026-12-23T20:00:00Z").missedBy).toBe("Under a minute");
+});
+
+test("a closed window alone never counts as a fall", () => {
+  const waiting = item({ highInHours: 1 - WAIT_H }), late = item({ highInHours: -1 - WAIT_H });
+  expect([stage(waiting, now), isPast(waiting, now)]).toEqual(["overdue", false]);
+  expect([stage(late, now), isPast(late, now)]).toEqual(["unconfirmed", true]);
+  expect(timing(late, now)).toBe("No fall confirmed");
+});
+
+test("the catalogue's day is given without a time, and an exact report comes first", () => {
+  expect(timing(item({ down: { report: null, day: "2026-12-23" } }), now)).toBe("Fell 23 Dec");
+  expect(timing(item({ down: { report, day: "2026-12-23" } }), now)).toBe("Fell 23 Dec, 14:59 UTC");
+});
+
+test("against a day, the verdict claims no more than the day can show", () => {
+  const at = (nominalAt: string, lowAt: string, highAt: string) => dayVerdict(item({ fall: { nominalAt, lowAt, highAt } }).fall!, "2026-12-23");
+  expect(at("2026-12-23T11:00:00Z", "2026-12-23T06:00:00Z", "2026-12-23T20:00:00Z")).toEqual({ missedBy: "Right day", held: null });
+  expect(at("2026-12-24T00:00:00Z", "2026-12-22T23:00:00Z", "2026-12-24T05:00:00Z")).toEqual({ missedBy: "1 day too late", held: true });
+  expect(at("2026-12-21T23:59:00Z", "2026-12-21T06:00:00Z", "2026-12-22T20:00:00Z")).toEqual({ missedBy: "2 days too early", held: false });
 });

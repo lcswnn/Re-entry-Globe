@@ -2,7 +2,7 @@ import type { CSSProperties, ReactNode } from "react";
 import { airspaceName } from "@/lib/places";
 import { MARKS, along, reach } from "@/lib/scale";
 import type { Item } from "@/lib/types";
-import { ADVICE, LEVEL_WORDS, ago, chancesNow, countdown, headline, levelOver, stage } from "@/lib/view";
+import { ADVICE, LEVEL_WORDS, ago, chancesNow, countdown, headline, isPast, levelOver, stage, utc } from "@/lib/view";
 import { LevelMark } from "./pixels";
 
 export type Filter = "all" | "stage" | "satellite";
@@ -22,15 +22,17 @@ function Row({ item, now, selected, onPick, onHover }: RowProps) {
   const level = top ? levelOver(top) : 0;
   const [when, margin] = countdown(item, now);
   const span = margin && reach(item, now);
+  const past = isPast(item, now);
   return (
     <li>
       <button aria-pressed={selected} onClick={onPick} onFocus={() => onHover(true)} onBlur={() => onHover(false)}
         onPointerEnter={(e) => { if (e.pointerType === "mouse") onHover(true); }} onPointerLeave={() => onHover(false)}>
         <LevelMark level={level} />
-        <span className={margin ? "facts" : "facts plain"}>
+        <span className={margin ? "facts" : past ? "facts plain past" : "facts plain"}>
           <b>{item.name}</b>
           <span className="when">{when}{margin && <span className="hear">, </span>}</span>
           {s === "located" && <span className="where">{top ? `${LEVEL_WORDS[level]} over ${airspaceName(top)}` : "Outside every airspace"}</span>}
+          {past && <span className="where">{item.fall ? `We estimated ${utc(item.fall.nominalAt)}` : "No estimate to compare yet"}</span>}
           {margin && <span className="margin">{margin}</span>}
           {span && (
             <span className={`window level${level}`} aria-hidden="true" style={{ "--from": pct(span.from), "--to": pct(span.to), "--best": pct(span.best) } as CSSProperties}>
@@ -51,11 +53,11 @@ interface Props {
 
 export function LeftBar({ open, items, failed, stale, updatedAt, leftOut, now, selected, filter, showBurn, onFilter, onBurn, onPick, onHover, onHome }: Props) {
   const shown = items.filter((i) => isShown(i, filter, showBurn));
-  const falling = items.some((i) => !i.down && (i.kind === "stage" || i.kind === "satellite"));
+  const falling = items.some((i) => !isPast(i, now) && (i.kind === "stage" || i.kind === "satellite"));
   const early = shown.filter((i) => stage(i, now) === "too_early");
-  const fallen = shown.filter((i) => i.down);
+  const past = shown.filter((i) => isPast(i, now));
   const staying = shown.filter((i) => !i.fall && !i.down);
-  const soon = shown.filter((i) => !early.includes(i) && !staying.includes(i) && !i.down);
+  const soon = shown.filter((i) => !early.includes(i) && !staying.includes(i) && !past.includes(i));
   const rows = (some: Item[], title?: ReactNode) => some.length > 0 && (
     <>
       {title && <li className="group">{title}</li>}
@@ -82,8 +84,8 @@ export function LeftBar({ open, items, failed, stale, updatedAt, leftOut, now, s
       <ul id="list">
         {rows(soon)}
         {rows(early, "Too early to say where")}
-        {rows(fallen, "Down")}
         {rows(staying, "Also in orbit")}
+        {rows(past, "Past falls")}
       </ul>
       <div className="foot">
         {!failed && !stale && leftOut > 0 && <p className="note">{leftOut === 1 ? "1 object" : `${leftOut} objects`} could not be predicted.</p>}

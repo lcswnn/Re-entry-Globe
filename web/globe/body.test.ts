@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import { NOW, item, iss } from "@/test/items";
 import type { Item } from "@/lib/types";
-import { bodyOf, dialEnd, scene } from "./body";
+import { bodyOf, dialEnd, overlook, scene } from "./body";
 import { apart, heightAt, positionAt } from "./orbit";
 
 const now = NOW.getTime();
@@ -97,7 +97,7 @@ test("too early to say where: one lap, and no place at all", () => {
 
 test("overdue with no known place shows nothing on the map", () => {
   const s = scene(item({ marginH: 13, highInHours: -1 }), NOW);
-  expect(s).toEqual({ pulse: null, lit: [], ribbon: [], likeliest: [], laps: 0, dots: [] });
+  expect(s).toEqual({ pulse: null, guess: null, lit: [], ribbon: [], likeliest: [], laps: 0, dots: [] });
 });
 
 test("once the likeliest moment has passed, no spot or airspace is singled out", () => {
@@ -113,11 +113,21 @@ test("airspaces light up by the falls still possible", () => {
   expect(s.lit).toEqual([{ id: "B", level: 1 }]);
 });
 
-test("a reported fall is marked where it happened, and nowhere if that may not be shown", () => {
-  const fell = { ...falling, down: { report: { at: iso(-60), windowMin: 1, lon: -9.5, lat: -12.5 } } };
-  expect(scene(fell, NOW)).toEqual({ pulse: [-9.5, -12.5], lit: [], ribbon: [], likeliest: [], laps: 0, dots: [] });
-  expect(apart(bodyOf(fell, NOW).at(now), [-9.5, -12.5])).toBeLessThan(0.01);
-  expect(bodyOf(fell, NOW).height(now)).toBe(0);
+test("a past fall marks where it fell and where we had said, each only if known", () => {
+  const report = { at: iso(-60), windowMin: 1, lon: -9.5, lat: -12.5 };
+  const fell = item({ fall: { lon: 20, lat: 5 }, down: { report, day: null } });
+  const none = { lit: [], ribbon: [], likeliest: [], laps: 0, dots: [] };
+  expect(scene(fell, NOW)).toEqual({ ...none, pulse: [-9.5, -12.5], guess: [20, 5] });
+  expect(scene({ ...fell, down: { report: null, day: "2026-12-23" } }, NOW)).toEqual({ ...none, pulse: null, guess: [20, 5] });
+  expect(scene({ ...fell, fall: null, down: { report: null, day: null } }, NOW)).toEqual({ ...none, pulse: null, guess: null });
+  expect(scene(item({ marginH: 13, down: { report, day: null } }), NOW).guess).toBeNull(); // it was too early to say where
   expect(dialEnd(fell, NOW)).toBe(now);
-  expect(scene({ ...falling, fall: null, down: { report: null } }, NOW)).toMatchObject({ pulse: null, dots: [] });
+});
+
+test("a past fall is seen from between its marks, or from over the real one if they are too far apart", () => {
+  expect(overlook({ pulse: null, guess: null })).toBeNull();
+  expect(overlook({ pulse: null, guess: [20, 5] })).toEqual([20, 5]);
+  const [lon, lat] = overlook({ pulse: [0, 0], guess: [90, 0] })!;
+  expect([lon, lat]).toEqual([expect.closeTo(45), expect.closeTo(0)]);
+  expect(overlook({ pulse: [0, 0], guess: [179, 0] })).toEqual([0, 0]);
 });

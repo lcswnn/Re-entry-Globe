@@ -6,6 +6,7 @@ export const WATCH = 0.01;
 export const ACT = 0.05;
 export const SIZE_FACTOR = 5; // how far above its size alone a red-orange airspace must be. This only matters above 1% of the Earth.
 export const PLACEABLE_MARGIN_H = 12;
+export const WAIT_H = 48; // how long after its window an object is still expected to be confirmed down
 export const RUNS = 4000; // simulated falls behind each prediction
 
 export const LEVEL_WORDS = ["Below 1%", "Watch level", "High level"] as const;
@@ -22,15 +23,19 @@ export const levelOver = ({ id, p }: Pick<Chance, "id" | "p">): Level =>
 export const headline = (chances: Chance[]): Chance | undefined =>
   chances.toSorted((a, b) => levelOver(b) - levelOver(a) || b.p - a.p)[0];
 
-export type Stage = "no_prediction" | "too_early" | "located" | "passed" | "overdue" | "fallen";
+export type Stage = "no_prediction" | "too_early" | "located" | "passed" | "overdue" | "fallen" | "unconfirmed";
 
 export function stage({ fall, down }: Item, now: Date): Stage {
   if (down) return "fallen";
   if (!fall) return "no_prediction";
-  if (now.getTime() > Date.parse(fall.highAt)) return "overdue";
+  const over = now.getTime() - Date.parse(fall.highAt);
+  if (over > 0) return over < WAIT_H * HOUR ? "overdue" : "unconfirmed";
   if (fall.marginH > PLACEABLE_MARGIN_H) return "too_early";
   return now.getTime() >= Date.parse(fall.nominalAt) ? "passed" : "located";
 }
+
+/** Listed under past falls: it is confirmed down, or its window closed long ago with no word. */
+export const isPast = (item: Item, now: Date) => ["fallen", "unconfirmed"].includes(stage(item, now));
 
 /** The chance over each airspace, highest first, counting only falls whose time has not passed. */
 export function chancesNow(fall: Fall, now: Date): Chance[] {
@@ -72,8 +77,12 @@ const capital = (s: string) => s[0].toUpperCase() + s.slice(1);
 /** When it falls, and the margin if there is one. */
 export function countdown(item: Item, now: Date): [when: string, margin?: string] {
   if (item.kind === "iss") return ["Not falling"];
-  if (item.down) return [item.down.report ? `Fell ${utc(item.down.report.at)}` : "Reported to have fallen"];
+  if (item.down) {
+    const { report, day } = item.down;
+    return [report ? `Fell ${utc(report.at)}` : day ? `Fell ${dayOf(day)}` : "Reported to have fallen"];
+  }
   if (!item.fall) return ["Designed to burn up"];
+  if (stage(item, now) === "unconfirmed") return ["No fall confirmed"];
   if (stage(item, now) === "overdue") return ["Expected to have fallen. Waiting for confirmation."];
   const left = (Date.parse(item.fall.nominalAt) - now.getTime()) / HOUR;
   if (left <= 0) return [`${capital(downWords(downChance(item, now)))} to be down already`];
@@ -90,16 +99,25 @@ export function verdict(fall: Fall, { at }: FallReport): { missedBy: string; hel
   };
 }
 
+const DAY = 24 * HOUR;
+/** The same when only the day of the fall is known, in UTC. held is null when the window covers just part of that day. */
+export function dayVerdict(fall: Fall, day: string): { missedBy: string; held: boolean | null } {
+  const began = Date.parse(day), ended = began + DAY;
+  const low = Date.parse(fall.lowAt), high = Date.parse(fall.highAt);
+  const late = Math.floor((Date.parse(fall.nominalAt) - began) / DAY), days = Math.abs(late);
+  return {
+    missedBy: late ? `${days} day${days > 1 ? "s" : ""} too ${late > 0 ? "late" : "early"}` : "Right day",
+    held: low <= began && ended <= high ? true : high < began || ended <= low ? false : null,
+  };
+}
+
 /** Rounded down, so a figure never reads as a higher level than it is. */
 export function oneDecimalPct(p: number): string {
   return p < 0.001 ? "<0.1%" : `${(Math.floor(p * 1000 + 1e-9) / 10).toFixed(1)}%`;
 }
 
-export function utc(when: string | number): string {
-  const d = new Date(when);
-  const day = d.toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
-  return `${day}, ${d.toISOString().slice(11, 16)} UTC`;
-}
+export const dayOf = (when: string | number) => new Date(when).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
+export const utc = (when: string | number) => `${dayOf(when)}, ${new Date(when).toISOString().slice(11, 16)} UTC`;
 
 export const place = (lon: number, lat: number) =>
   `${Math.abs(lat).toFixed(1)}° ${lat < 0 ? "S" : "N"}, ${Math.abs(lon).toFixed(1)}° ${lon < 0 ? "W" : "E"}`;

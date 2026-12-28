@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { card, down, enter, feedOf, iss, located, noSideways, passed, pick, serve, usual } from "./helpers";
+import { card, catalogued, down, enter, feedOf, iss, located, noSideways, passed, pick, serve, tooEarly, unconfirmed, usual } from "./helpers";
 
 test("loading fills 12 sections, then offers POWER ON", async ({ page }) => {
   await serve(page);
@@ -494,10 +494,42 @@ test("a fall with its details shows where, when and how close the last guess was
   for (const gone of ["%", "Speed", "See likely spot"]) await expect(c).not.toContainText(gone);
   await expect(page.locator("#labels .pulse")).toHaveText("Fell here, ± 1 min");
   await expect(page.locator("#labels .pulse")).toBeVisible();
-  await expect(page.getByRole("region", { name: "Time dial" })).toHaveCount(0);
-  // The label is beside the frame around the object, not across it.
+  await expect(page.locator("#labels .guess")).toBeVisible();
+  // Both labels are readable: clear of the panels and of each other.
   await expect.poll(async () => {
-    const [label, frame] = await Promise.all(["#labels .pulse", "#leader rect"].map((q) => page.locator(q).boundingBox()));
-    return label!.x - (frame!.x + frame!.width);
-  }).toBeGreaterThan(0);
+    const [fell, guess, left, right] = await Promise.all(["#labels .pulse", "#labels .guess", "#left", "#card"].map(async (q) => (await page.locator(q).boundingBox())!));
+    const clear = [fell, guess].every((b) => b.x >= left.x + left.width && b.x + b.width <= right.x);
+    return clear && (fell.y + fell.height <= guess.y || guess.y + guess.height <= fell.y || fell.x + fell.width <= guess.x || guess.x + guess.width <= fell.x);
+  }).toBe(true);
+  await expect(c).toContainText(/Distance apart\s*about [\d,]+ km/);
+  await expect(page.getByRole("region", { name: "Time dial" })).toHaveCount(0);
+});
+
+test("past falls stand in a list of their own, with what we estimated", async ({ page }) => {
+  await enter(page, feedOf([tooEarly(), iss(), down(true, { norad: 1, name: "TIMED R/B" }), catalogued({ norad: 2, name: "DAY ONLY R/B" }), unconfirmed({ norad: 3, name: "SILENT R/B" })]));
+  const list = page.getByRole("list");
+  await expect(list.locator(".group").last()).toHaveText("Past falls");
+  const row = (name: string) => list.getByRole("button", { name });
+  await expect(row("TIMED R/B")).toContainText(/Fell \d+ \w+, \d\d:\d\d UTC.*We estimated \d+ \w+, \d\d:\d\d UTC/);
+  await expect(row("DAY ONLY R/B")).toContainText(/Fell \d+ \w+We estimated \d+ \w+, 11:00 UTC/);
+  await expect(row("SILENT R/B")).toContainText("No fall confirmed");
+});
+
+test("a fall known only by its day claims no time or place for it", async ({ page }) => {
+  await enter(page, feedOf([catalogued()]));
+  await pick(page, "SL-3 R/B");
+  const c = card(page);
+  for (const text of ["says the public satellite catalogue", "Right day", "Time not known", "Our likeliest spot", "before"]) await expect(c).toContainText(text);
+  for (const gone of ["Distance apart", "Space-Track", "Speed"]) await expect(c).not.toContainText(gone);
+  await expect(page.locator("#labels .guess")).toHaveText("We estimated here");
+  await expect(page.locator("#labels .guess")).toBeVisible();
+  await expect(page.locator("#labels .pulse")).toBeHidden();
+});
+
+test("an object nobody has confirmed down is not called fallen", async ({ page }) => {
+  await enter(page, feedOf([unconfirmed()]));
+  await pick(page, "SL-3 R/B");
+  await expect(card(page)).toContainText("No fall confirmed.");
+  await expect(card(page)).toContainText("does not count as a fall");
+  await expect(card(page)).not.toContainText("Expected to have fallen");
 });

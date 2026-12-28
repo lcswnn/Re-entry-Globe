@@ -90,6 +90,7 @@ Links straight to an object or to the demo skip the POWER ON step and open with 
 - The path, pulse and glow appear only for the selected object, apart from the lap drawn while pointing at one in the list.
 - The camera locks onto the object and looks at it from almost side-on. The horizon must be visible, and the view must stay far enough out to show country outlines (about 2,000 km top to bottom, on 23 December 2026). A "See landing zone" button moves the camera to the radar pulse.
 - A square frames the selected object. The object is drawn at its true height above the ground, and about 80 pixels wide on a laptop. It is still far larger than true size, or it could not be seen.
+- The drawing depends on what is falling (added on 27 December 2026): nine kinds of rocket stage, four kinds of spacecraft and the ISS, in `web/globe/parts.ts`. The catalogue gives no stage number, so the kind is worked out from the rocket's name. An unknown rocket gets an ordinary upper stage. Each rocket's stage has its own proportions, nozzles and tank joint, from published sizes where there are any; the estimated ones are marked in that file. Longer stages are drawn longer, but squeezed, so that a 1 m motor and a 33 m core stage can both be seen.
 
 ### Airspace levels
 
@@ -127,6 +128,13 @@ Each past event has two separate verdicts:
 
 - **What happened:** where it fell and whether that was in the airspace. Locations are often estimates and are labelled as such.
 - **Was it a fair call?** Judged only on what was known at the time.
+
+**Past falls** (added on 27 December 2026) is the first part of this. The object list ends with the newest falls of objects the site had predicted, up to five, each beside our estimate:
+
+- Only Space-Track or the public catalogue can say that something fell. If neither has 48 hours after our window closed, the entry reads "No fall confirmed".
+- The catalogue gives only a day, so that fall is set beside our last estimate from before the day began. It cannot have been made after the fall.
+- With `db/show-falls.sql` applied, the exact time and place appear too, beside our last estimate before that time, with both places marked on the globe.
+- The list has no replays of older falls. It starts short and fills up as objects come down.
 
 The scorecard then compares stated percentages and windows with outcomes, always showing the sample size. Tests on past events are labelled as tests.
 

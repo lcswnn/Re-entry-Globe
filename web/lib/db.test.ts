@@ -65,11 +65,37 @@ describe.skipIf(!url)("getFeed", () => {
     expect((await getFeed(T)).items.map((i) => i.norad)).toEqual([2, 1, 25544]);
   });
 
-  test("drops fallen objects, and overdue ones after 48 hours", async () => {
-    await object(1); await predict(1); await db.query("update objects set decayed_on = '2026-12-23' where norad = 1");
+  const catalogued = (norad: number, day: string) => db.query("update objects set decayed_on = $2 where norad = $1", [norad, day]);
+
+  test("the catalogue's fall comes with its day and the last prediction made before that day", async () => {
+    await object(1);
+    await predict(1, { madeAt: at(-30), nominal: -20 });
+    await predict(1, { madeAt: at(-19), nominal: -5 }); // 23:00 the day before
+    await predict(1, { madeAt: at(-17), nominal: -2 }); // it may already have fallen
+    await catalogued(1, "2026-12-23");
+    const { items } = await asWeb(T);
+    expect(items).toHaveLength(1);
+    expect(items[0]).toMatchObject({ norad: 1, down: { report: null, day: "2026-12-23" }, fall: { madeAt: at(-19).toISOString() } });
+  });
+
+  test("a fall with no prediction from before it has none to show", async () => {
+    await object(1); await predict(1, { madeAt: at(-1) }); await catalogued(1, "2026-12-23");
+    expect((await getFeed(T)).items[0]).toMatchObject({ fall: null, down: { day: "2026-12-23" } });
+  });
+
+  test("an overdue object with no word of a fall stays, unconfirmed", async () => {
     await object(2); await predict(2, { nominal: -50, high: -47 });
     await object(3); await predict(3, { nominal: -52, high: -49 });
-    expect((await getFeed(T)).items.map((i) => i.norad)).toEqual([2]);
+    await object(4); await predict(4, { nominal: -53, high: -50 }); await lastCheck(4, "not_due");
+    const { items } = await getFeed(T);
+    expect(items.map((i) => [i.norad, i.down])).toEqual([[2, null], [3, null], [4, null]]);
+  });
+
+  test("keeps the five newest past falls, newest first, after what is still up, and no Starlinks", async () => {
+    for (let n = 1; n <= 6; n++) { await object(n); await predict(n, { madeAt: at(-400) }); await catalogued(n, `2026-12-${10 + n}`); }
+    await object(7, "burns_up"); await catalogued(7, "2026-12-23");
+    await object(8); await predict(8);
+    expect((await getFeed(T)).items.map((i) => i.norad)).toEqual([8, 6, 5, 4, 3, 2]);
   });
 
   test("drops Starlinks whose orbit data has stopped arriving", async () => {
@@ -105,7 +131,7 @@ describe.skipIf(!url)("getFeed", () => {
     await object(1); await predict(1, { madeAt: at(-9), nominal: -2, high: 1 }); await reportDown(1, -1, -5);
     const { items } = await asWeb(T);
     expect(items).toHaveLength(1);
-    expect(items[0]).toMatchObject({ norad: 1, fall: null, down: { report: null } });
+    expect(items[0]).toMatchObject({ norad: 1, fall: null, down: { report: null, day: null } });
     expect(JSON.stringify(items)).not.toContain("-12.5");
   });
 
@@ -116,15 +142,15 @@ describe.skipIf(!url)("getFeed", () => {
     await predict(1, { madeAt: at(-6), nominal: -3, high: 1 });
     await predict(1, { madeAt: at(-4), nominal: 2, high: 5 }); // it had already fallen
     const { items: [i] } = await asWeb(T);
-    expect(i.down).toEqual({ report: { at: at(-5).toISOString(), windowMin: 1, lon: -9.5, lat: -12.5 } });
+    expect(i.down).toEqual({ report: { at: at(-5).toISOString(), windowMin: 1, lon: -9.5, lat: -12.5 }, day: null });
     expect(i.fall).toMatchObject({ madeAt: at(-6).toISOString(), nominalAt: at(-3).toISOString() });
   });
 
-  test("a reported fall stays for 48 hours, even once the catalogue agrees", async () => {
-    await object(1); await predict(1); await reportDown(1, -47, -50); await lastCheck(1, "not_due");
-    await db.query("update objects set decayed_on = '2026-12-21' where norad = 1");
-    await object(2); await predict(2); await reportDown(2, -49, -52);
-    expect((await getFeed(T)).items.map((i) => i.norad)).toEqual([1]);
+  test("a fall that is both reported and catalogued is listed once", async () => {
+    await object(1); await predict(1); await reportDown(1, -47, -50); await lastCheck(1, "not_due"); await catalogued(1, "2026-12-21");
+    const { items } = await getFeed(T);
+    expect(items).toHaveLength(1);
+    expect(items[0].down).toMatchObject({ report: { at: at(-50).toISOString() }, day: "2026-12-21" });
   });
 
   const lastCheck = (norad: number, outcome: string) => db.query("update objects set last_check = $2 where norad = $1", [norad, outcome]);

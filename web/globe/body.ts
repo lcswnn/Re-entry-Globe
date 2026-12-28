@@ -1,7 +1,8 @@
 // Turns an item into what the globe draws: where it is at any moment, and the scene around it when selected.
 import type { Fall, Item, Level, OrbitData } from "@/lib/types";
-import { chancesNow, headline, levelOver, stage } from "@/lib/view";
-import { EARTH_RADIUS, type LonLat, between, heightAt, periodMs, positionAt } from "./orbit";
+import { PLACEABLE_MARGIN_H, chancesNow, headline, isPast, levelOver, stage } from "@/lib/view";
+import { EARTH_RADIUS, type LonLat, apart, between, heightAt, periodMs, positionAt } from "./orbit";
+import { type Look, lookOf } from "./parts";
 
 const MINUTE = 60_000;
 const FINAL_LAP = 88 * MINUTE;
@@ -14,15 +15,15 @@ export interface Course { at(ms: number): LonLat; height(ms: number): number }
 export interface Body extends Course {
   id: string;
   name: string;
-  shape: "stage" | "satellite" | "iss";
+  look: Look; // what it is drawn as
   landsAt: number | null; // when it reaches the ground, if that is being drawn
   level?: Level; // colours its star
 }
 
 export interface Dot { lon: number; lat: number; height: number } // height in Earth radii
 export interface Glow { lon: number; lat: number; weight: number } // weight: 1 where a fall is likeliest
-/** ribbon: everywhere it could come down. likeliest: the lap of it around the likeliest moment. laps: how many laps the ribbon makes. */
-export interface Scene { dots: Dot[]; ribbon: Glow[]; likeliest: Glow[]; laps: number; lit: { id: string; level: Level }[]; pulse: LonLat | null }
+/** ribbon: everywhere it could come down. likeliest: the lap of it around the likeliest moment. laps: how many laps the ribbon makes. pulse: where it is likeliest to fall, or fell. guess: for a past fall, where we had said. */
+export interface Scene { dots: Dot[]; ribbon: Glow[]; likeliest: Glow[]; laps: number; lit: { id: string; level: Level }[]; pulse: LonLat | null; guess: LonLat | null }
 
 /** The course through time-ordered [time, lon, lat, km up] rows, staying at either end beyond them, and down to the ground at landsAt. */
 export function follow(rows: Fall["track"], landsAt: number): Course {
@@ -48,13 +49,9 @@ const inOrbit = (o: OrbitData): Course => ({
 });
 
 export function bodyOf(item: Item, now: Date): Body {
-  const { fall, down } = item;
-  const base = { id: String(item.norad), name: item.name, shape: item.kind === "burns_up" ? "satellite" : item.kind } as const;
+  const { fall } = item;
+  const base = { id: String(item.norad), name: item.name, look: lookOf(item.kind, item.name) };
   const orbiting = inOrbit(item.orbit);
-  if (down?.report) {
-    const spot: LonLat = [down.report.lon, down.report.lat];
-    return { ...base, at: () => spot, height: () => 0, landsAt: null };
-  }
   if (!fall) return { ...base, ...orbiting, landsAt: null };
   if (stage(item, now) === "overdue") {
     const spot: LonLat = [fall.lon, fall.lat];
@@ -70,7 +67,7 @@ export function bodyOf(item: Item, now: Date): Body {
 export function dialEnd(item: Item, now: Date): number {
   const s = stage(item, now);
   if (s === "located") return Date.parse(item.fall!.nominalAt);
-  return s === "overdue" || s === "passed" || s === "fallen" ? now.getTime() : now.getTime() + periodMs(item.orbit);
+  return s === "overdue" || s === "passed" || isPast(item, now) ? now.getTime() : now.getTime() + periodMs(item.orbit);
 }
 
 /** Dots along a course. */
@@ -86,12 +83,24 @@ export function dotted(course: Course, from: number, to: number): Dot[] {
 /** One lap from now, along its orbit. */
 export const lap = (item: Item, now: Date) => dotted(inOrbit(item.orbit), now.getTime(), now.getTime() + periodMs(item.orbit));
 
-const NOTHING: Scene = { dots: [], ribbon: [], likeliest: [], laps: 0, lit: [], pulse: null };
+const NOTHING: Scene = { dots: [], ribbon: [], likeliest: [], laps: 0, lit: [], pulse: null, guess: null };
+
+/** Where our prediction said it was likeliest to fall, if it was narrow enough to say. */
+export const guessSpot = ({ fall }: Item): LonLat | null => (fall && fall.marginH <= PLACEABLE_MARGIN_H ? [fall.lon, fall.lat] : null);
+
+/** The place to look down on to see every mark of a past fall. If they are too far apart for one view, where it fell. */
+export function overlook({ pulse, guess }: Pick<Scene, "pulse" | "guess">): LonLat | null {
+  if (!pulse || !guess) return pulse ?? guess;
+  return apart(pulse, guess) < 130 ? between(pulse, guess, 0.5) : pulse;
+}
 
 export function scene(item: Item, now: Date): Scene {
   const { fall } = item;
   const s = stage(item, now);
-  if (item.down) return { ...NOTHING, pulse: item.down.report && [item.down.report.lon, item.down.report.lat] };
+  if (isPast(item, now)) {
+    const report = item.down?.report;
+    return { ...NOTHING, pulse: report ? [report.lon, report.lat] : null, guess: guessSpot(item) };
+  }
   if (!fall || s === "too_early") return { ...NOTHING, dots: lap(item, now) };
   if (!fall.track.length) return NOTHING;
 

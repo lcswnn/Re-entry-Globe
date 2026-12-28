@@ -8,6 +8,7 @@ import atlas from "world-atlas/countries-50m.json";
 import { type Airspaces, levelsAlong } from "./airspaces";
 import { type Body, type Dot, type Glow, type Scene } from "./body";
 import { type HomeView, type View, dragHome, dragOrbit, sideOn } from "./camera";
+import { BLUE, LINE, build } from "./model";
 import { type LonLat, vec } from "./orbit";
 import { type Relief, points } from "./relief";
 import { type World, onCut, smooth } from "./smooth";
@@ -15,10 +16,8 @@ import { Spin } from "./spin";
 
 const world = smooth(atlas as unknown as World, 0.35); // softer than the real coast, by about 40 km
 
-const LINE = new THREE.Color("#f1f5ff");
 const AMBER = new THREE.Color("#ffbe3d");
 const HOT = new THREE.Color("#ff8357");
-const BLUE = new THREE.Color("#1337a5");
 const DEEP = new THREE.Color("#0f2d92");
 const LEVELS = [LINE, AMBER, HOT];
 const BODY = 0.0125; // drawn size: heights are true to life, but at true size an object would be far too small to see
@@ -51,6 +50,7 @@ export class Globe {
   readonly markers = new Map<string, Marker>();
   mode: Mode = "home";
   pulse: { group: THREE.Group; waves: THREE.Line<THREE.BufferGeometry, THREE.LineBasicMaterial>[]; point: THREE.Vector3 } | null = null;
+  guess: THREE.Vector3 | null = null;
 
   private star = starburst();
   private hinted = new THREE.Group();
@@ -149,31 +149,6 @@ export class Globe {
   }
 
   // ---------- objects ----------
-  private model(shape: Body["shape"]) {
-    const group = new THREE.Group();
-    const add = (geo: THREE.BufferGeometry, x = 0) => {
-      const fill = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: BLUE, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }));
-      const edge = new THREE.LineSegments(new THREE.EdgesGeometry(geo, 12), new THREE.LineBasicMaterial({ color: LINE }));
-      for (const m of [fill, edge]) { m.position.x = x; group.add(m); }
-    };
-    if (shape === "stage") {
-      const tank = (len: number, r1: number, r2: number) => new THREE.CylinderGeometry(r1, r2, len, 14).rotateZ(Math.PI / 2);
-      add(tank(1.5, 0.26, 0.26));
-      add(tank(0.16, 0.2, 0.26), -0.83);
-      add(tank(0.36, 0.09, 0.21), 0.96);
-      group.rotation.y = Math.PI; // nose first, engine trailing
-    } else if (shape === "iss") {
-      add(new THREE.BoxGeometry(2, 0.09, 0.09));
-      add(new THREE.CylinderGeometry(0.11, 0.11, 0.9, 10).rotateX(Math.PI / 2));
-      for (const x of [-0.95, -0.68, 0.68, 0.95]) add(new THREE.BoxGeometry(0.2, 0.015, 1.3), x);
-    } else {
-      add(new THREE.BoxGeometry(0.42, 0.42, 0.6));
-      for (const s of [-1, 1]) for (const k of [0, 1, 2]) add(new THREE.BoxGeometry(0.27, 0.015, 0.44), s * (0.4 + k * 0.29));
-    }
-    group.scale.setScalar(BODY);
-    return group;
-  }
-
   /** Adds an object, or gives a known one its new course. */
   put(body: Body, ms: number) {
     const known = this.markers.get(body.id);
@@ -181,7 +156,7 @@ export class Globe {
     else {
       const group = new THREE.Group();
       const parts: Parts = {
-        body: this.model(body.shape),
+        body: build(body.look),
         dot: new THREE.Points(
           new THREE.BufferGeometry().setAttribute("position", new THREE.Float32BufferAttribute([0, 0, 0], 3)),
           new THREE.PointsMaterial({ map: this.star, size: 26, sizeAttenuation: false, transparent: true, depthWrite: false }),
@@ -189,6 +164,7 @@ export class Globe {
         // A plumb line to the ground, so it is clear what the object is above.
         drop: this.lines([0, 0, 0, 0, -1, 0, -0.004, -1, 0, 0.004, -1, 0, 0, -1, -0.004, 0, -1, 0.004], 0.8),
       };
+      parts.body.scale.multiplyScalar(BODY);
       group.add(parts.body, parts.dot, parts.drop);
       this.scene.add(group);
       this.markers.set(body.id, { body, group, parts, ms });
@@ -247,7 +223,7 @@ export class Globe {
   clearSelection() {
     this.dispose3d(this.selection);
     this.selection.clear();
-    this.pulse = this.flight = this.lapAt = null;
+    this.pulse = this.guess = this.flight = this.lapAt = null;
     this.lapSpots = [];
   }
   select(scene: Scene, airspaces: Airspaces | null) {
@@ -256,6 +232,7 @@ export class Globe {
     if (scene.likeliest.length) this.flight = flight;
     if (scene.ribbon.length > 1) this.track(scene, airspaces);
     if (scene.pulse) this.addPulse(...scene.pulse);
+    if (scene.guess) this.addGuess(...scene.guess);
   }
   dotted(dots: Dot[], into = this.selection) {
     const p = dots.flatMap(({ lon, lat, height }) => [...V(lon, lat, 1 + Math.max(LIFT, height))]);
@@ -316,15 +293,23 @@ export class Globe {
     this.pulse = { group: g, waves, point: c };
   }
 
+  /** A plain diamond, which stays quiet beside the pulse of a real fall. */
+  private addGuess(lon: number, lat: number) {
+    const c = V(lon, lat, 1.004), s = 0.045;
+    const g = this.lines([0, s, 0, s, 0, 0, s, 0, 0, 0, -s, 0, 0, -s, 0, -s, 0, 0, -s, 0, 0, 0, s, 0], 0.95);
+    g.add(this.dots([0, 0, 0], LINE, 5));
+    g.position.copy(c);
+    g.lookAt(c.clone().multiplyScalar(2));
+    this.selection.add(g);
+    this.guess = c;
+  }
+
   // ---------- camera ----------
   go(mode: "home", view?: HomeView): void;
   go(mode: "object" | "ground", view?: View): void;
   go(mode: Mode, view: HomeView & View = {}) {
     this.spin.stop();
-    if (mode === "home" && this.mode === "home") { // already there, so nothing to fly: a flight would lag behind a drag
-      Object.assign(this.home, view);
-      return;
-    }
+    if (mode === "home" && this.mode === "home" && view.lon === undefined) return; // already there: a flight would lag behind a drag
     this.mode = mode;
     this.from = { pos: this.camera.position.clone(), target: (this.target ?? new THREE.Vector3()).clone(), up: this.camera.up.clone() };
     this.blend = this.still || !this.target ? 1 : 0;
@@ -428,7 +413,7 @@ export class Globe {
     this.camera.aspect = innerWidth / innerHeight;
   }
   frame(now: number, dt: number) {
-    if (this.mode === "home" && !this.still && !this.touched) this.home.lon += dt * 1.6;
+    if (this.mode === "home" && !this.still && !this.touched && !this.pulse && !this.guess) this.home.lon += dt * 1.6;
     if (this.spin.turning) this.drag(...this.spin.step(dt, this.mode === "home" ? GLIDE.far : GLIDE.near));
     const w = this.wanted();
     this.blend = Math.min(1, this.blend + dt / 2.1);

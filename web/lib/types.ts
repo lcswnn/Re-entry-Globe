@@ -27,8 +27,9 @@ export interface Item {
   norad: number; name: string; kind: Kind; owner: string | null; launched: string | null;
   rcs: number | null; // radar size, square metres
   orbit: OrbitData;
-  fall: Fall | null; // null for the ISS and Starlinks. Once down: the last prediction made before the fall
-  down: { report: FallReport | null } | null; // set once it is reported to have fallen; no report if its details may not be shown
+  fall: Fall | null; // null for the ISS and Starlinks. Once down: the last prediction known to be made before the fall
+  /** Set once a report or the catalogue says it has fallen. day: the catalogue's, in UTC. No report if its details may not be shown. */
+  down: { report: FallReport | null; day: string | null } | null;
 }
 
 export interface Feed { items: Item[]; updatedAt: string | null; stale: boolean; leftOut: number } // leftOut: tracked objects the last run could not predict
