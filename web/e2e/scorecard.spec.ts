@@ -39,14 +39,16 @@ test("without the record, the test on past falls still shows", async ({ page }) 
   await expect(right(page).getByRole("row", { name: /^10 days/ })).toHaveCount(1);
 });
 
-test("Close returns to the selected object, and a link opens the scorecard directly", async ({ page }) => {
+test("the scorecard clears the selection and also opens from a direct link", async ({ page }) => {
   await serveScores(page);
   await enter(page);
   await pick(page, "SL-3 R/B");
+  await expect(page.locator("#band")).toBeVisible();
   await open(page);
+  await expect(page.locator("#band")).toHaveCount(0);
   await expect(card(page)).toBeHidden();
   await right(page).getByRole("button", { name: "Close" }).click();
-  await expect(card(page)).toBeVisible();
+  await expect(card(page)).toHaveCount(0);
   await page.goto("about:blank");
   await serve(page);
   await page.goto("/#scorecard");
@@ -57,6 +59,9 @@ test("the buttons at the top open and close their panels, and swap one for the o
   await serveScores(page);
   await enter(page);
   const scores = page.getByRole("button", { name: "How wrong were we?" }), how = page.getByRole("button", { name: "How it works" });
+  await pick(page, "SL-3 R/B");
+  await how.click();
+  await expect(page.locator("#band, #card")).toHaveCount(0);
   await scores.click();
   await expect(right(page)).toContainText("The live record");
   await expect(scores).toHaveAttribute("aria-expanded", "true");

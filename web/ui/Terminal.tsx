@@ -131,10 +131,13 @@ export function Terminal() {
     setPanel(null);
     snd.swing();
   }, []);
-  const deselect = () => {
+  const clearSelection = useCallback(() => {
     setPicked(null);
     setDial(0);
     setGround(false);
+  }, []);
+  const deselect = () => {
+    clearSelection();
     setDetail(null);
   };
 
@@ -157,9 +160,10 @@ export function Terminal() {
   const exitDemo = () => { setStep(null); setCall(null); };
 
   const openDetail = useCallback((d: Detail) => {
+    if (d !== "calculation") clearSelection();
     setDetail(d);
     if (isSmall()) setPanel("right");
-  }, []);
+  }, [clearSelection]);
 
   const closeDetail = () => {
     setDetail(null);
@@ -420,12 +424,12 @@ export function Terminal() {
       if (e.key !== "Escape") return;
       if (step !== null) exitDemo();
       else if (detail !== null) { setDetail(null); setPanel(null); }
-      else if (picked !== null) deselect();
+      else if (picked !== null) clearSelection();
       else setPanel(null);
     };
     addEventListener("keydown", onKey);
     return () => removeEventListener("keydown", onKey);
-  }, [step, picked, detail]);
+  }, [step, picked, detail, clearSelection]);
 
   // ---------- time dial ----------
   const onDial = (v: number) => {
